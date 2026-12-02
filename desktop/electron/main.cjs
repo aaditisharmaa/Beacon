@@ -38,12 +38,7 @@ function isValidState(s) {
   );
 }
 
-function sendStateToAvatar() {
-  if (avatarWin && !avatarWin.isDestroyed()) {
-    avatarWin.webContents.send("avatar:state", avatarOverride ?? lastState);
-  }
-
-  function idleSeconds() {
+function idleSeconds() {
     return new Promise((resolve) => {
       if (process.platform !== "win32") return resolve(0);
       const script = `
@@ -116,6 +111,12 @@ function sendStateToAvatar() {
     clearTimeout(idleHoldTimer);
     idleHoldTimer = null;
     lastIdleTier = "";
+  }
+
+// ---------- sendStateToAvatar ----------
+function sendStateToAvatar() {
+  if (avatarWin && !avatarWin.isDestroyed()) {
+    avatarWin.webContents.send("avatar:state", avatarOverride ?? lastState);
   }
 }
 
