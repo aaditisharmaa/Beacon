@@ -67,12 +67,12 @@ export default function MeetingMode({ token, onExpired, onTasksChanged, initialT
       setItems((old) => {
         const seen = new Set(old.map((o) => o.what.trim().toLowerCase()));
         const fresh = r.action_items
-          .filter((it) => !seen.has(it.what.trim().toLowerCase()))
+          .filter((it) => !seen.has((it.task || "").trim().toLowerCase()))
           .map((it) => ({
-            what: it.what,
+            what: it.task,          // backend returns "task" not "what"
             owner: it.owner,
             deadline: toLocalInput(it.deadline),
-            complexity: it.complexity,
+            complexity: 2,          // backend doesn't return complexity; default to 2
             added: false,
           }));
         return [...old, ...fresh];

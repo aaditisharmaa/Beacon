@@ -40,4 +40,7 @@ contextBridge.exposeInMainWorld("beacon", {
     ipcRenderer.on("voice:start", handler);
     return () => ipcRenderer.removeListener("voice:start", handler);
   },
+
+  // click pass-through: transparent area mein mouse ho toh ignore karo
+  setIgnoreMouse: (ignore) => ipcRenderer.send("avatar:ignore-mouse", ignore),
 });

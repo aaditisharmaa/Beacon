@@ -458,6 +458,13 @@ button:disabled {
   align-items: center;
   gap: 6px;
   user-select: none;
+  /* whole container transparent to clicks — only children capture events */
+  pointer-events: none;
+}
+/* bubble and sprite re-enable pointer events */
+.avatar .bubble,
+.avatar > div:last-child {
+  pointer-events: auto;
 }
 .bubble {
   max-width: 260px;

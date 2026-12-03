@@ -185,6 +185,14 @@ ipcMain.on("avatar:update", (event, state) => {
   sendStateToAvatar();
 });
 
+// avatar:ignore-mouse — renderer bolta hai kab click pass-through karna hai
+// called with true when mouse is NOT over sprite/bubble, false when it IS
+ipcMain.on("avatar:ignore-mouse", (event, ignore) => {
+  if (!avatarWin || avatarWin.isDestroyed()) return;
+  if (event.sender !== avatarWin.webContents) return;
+  avatarWin.setIgnoreMouseEvents(ignore, { forward: true });
+});
+
 // avatar ko pakad ke ghumana: window ko dx, dy se khiskao
 ipcMain.on("avatar:move", (event, dx, dy) => {
   if (!avatarWin || avatarWin.isDestroyed()) return;
@@ -271,8 +279,14 @@ function createAvatarWindow() {
     resizable: false,
     skipTaskbar: true,
     hasShadow: false,
+    // allow clicks to pass through the transparent parts of the window
+    // the avatar's own elements re-enable input via CSS pointer-events:auto
+    focusable: true,
     webPreferences: webPrefs(),
   });
+
+  // transparent area pe click pass-through — sirf visible content pe event aaye
+  win.setIgnoreMouseEvents(true, { forward: true });
   if (app.isPackaged) {
     win.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "/avatar" });
   } else {

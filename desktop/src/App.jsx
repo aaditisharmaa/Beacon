@@ -164,7 +164,6 @@ export default function App() {
     <div className="shell">
       <aside className="sidebar">
         <div className="side-logo">
-          <Sprite anim="idle" scale={2} />
           <span>BEACON</span>
         </div>
 

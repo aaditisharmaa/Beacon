@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import Calendar from "./Calendar";
 import Capture from "./Capture";
 import Roadmap from "./Roadmap";
-import Sprite from "./Sprite";
 import { completeTask, getCompleted, getFirstStep, getNudge, getRecovery, getTasks, snoozeTask } from "./api";
 import { computeAvatarState, dueText, taskTone } from "./avatarState";
 
@@ -256,7 +255,6 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
     <>
       <div className="tasks">
         <div className="hero hero-row">
-          <Sprite anim="idle" scale={3} />
           <div>
             <h1>{greeting()}</h1>
             <p className="muted">
@@ -276,7 +274,6 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
         {loading && <p className="muted">Loading...</p>}
         {!loading && !error && tasks.length === 0 && (
           <div className="empty">
-            <Sprite anim="idle" scale={3} />
             <p className="muted">No pending tasks. Check your wall 🎉</p>
           </div>
         )}

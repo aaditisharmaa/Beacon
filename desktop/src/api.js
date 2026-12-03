@@ -146,7 +146,8 @@ export const disconnectCalendar = (token) =>
 export const extractMeeting = (token, title, notes) =>
   authFetch('/api/meetings/extract', token, {
     method: 'POST',
-    body: JSON.stringify({ title, notes }),
+    // backend reads "text" field; title is prepended for context
+    body: JSON.stringify({ text: title ? `Meeting: ${title}\n\n${notes}` : notes }),
   });
 
 export const getRecentEvents = (token) => authFetch('/api/calendar/events?recent=1', token);

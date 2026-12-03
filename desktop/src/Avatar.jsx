@@ -58,6 +58,10 @@ export default function Avatar() {
     return () => clearTimeout(t);
   }, [menuOpen]);
 
+  // mouse enter/leave handlers for click-through toggle
+  function onEnter() { window.beacon?.setIgnoreMouse(false); }
+  function onLeave() { window.beacon?.setIgnoreMouse(true); }
+
   // pet pe click = menu khulo/band
   const petDrag = usePointerDrag(() => setMenuOpen((o) => !o));
   const bubbleDrag = usePointerDrag();
@@ -82,7 +86,7 @@ export default function Avatar() {
   }
 
   return (
-    <div className="avatar">
+    <div className="avatar" onMouseEnter={onEnter} onMouseLeave={onLeave}>
       {menuOpen ? (
         // menu draggable bubble ke andar nahi hai, warna button clicks kho jayenge
         <div
