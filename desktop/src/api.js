@@ -209,3 +209,122 @@ export const deleteTodo = (token, taskId, todoId) =>
   authFetch(`/api/tasks/${taskId}/todos/${todoId}/delete`, token, {
     method: 'DELETE',
   });
+
+// ========== GAMIFICATION & PROCRASTINATION PREVENTION APIs ==========
+
+// XP & Profile
+export const getUserProfile = (token) =>
+  authFetch('/api/tasks/profile', token);
+
+export const getXPHistory = (token, limit = 20) =>
+  authFetch(`/api/tasks/xp-history?limit=${limit}`, token);
+
+export const getLevelInfo = (token) =>
+  authFetch('/api/tasks/level-info', token);
+
+// Procrastination tracking
+export const trackPostponement = (token, taskId) =>
+  authFetch(`/api/tasks/${taskId}/track/postponement`, token, { method: 'POST' });
+
+export const trackMissedStart = (token, taskId) =>
+  authFetch(`/api/tasks/${taskId}/track/missed-start`, token, { method: 'POST' });
+
+export const trackTaskStarted = (token, taskId) =>
+  authFetch(`/api/tasks/${taskId}/track/started`, token, { method: 'POST' });
+
+export const checkResistance = (token, taskId) =>
+  authFetch(`/api/tasks/${taskId}/check-resistance`, token);
+
+export const getProcrastinationSummary = (token, days = 7) =>
+  authFetch(`/api/tasks/procrastination-summary?days=${days}`, token);
+
+// Resistance & Interventions
+export const getResistanceReasons = (token) =>
+  authFetch('/api/tasks/resistance-reasons', token);
+
+export const applyIntervention = (token, taskId, resistanceReason) =>
+  authFetch(`/api/tasks/${taskId}/apply-intervention`, token, {
+    method: 'POST',
+    body: JSON.stringify({ resistance_reason: resistanceReason }),
+  });
+
+export const submitInterventionFeedback = (token, interventionId, wasHelpful, userStarted) =>
+  authFetch(`/api/tasks/intervention/${interventionId}/feedback`, token, {
+    method: 'POST',
+    body: JSON.stringify({ was_helpful: wasHelpful, user_started: userStarted }),
+  });
+
+// Micro-actions
+export const getMicroActions = (token, taskId) =>
+  authFetch(`/api/tasks/${taskId}/micro-actions`, token);
+
+export const generateMicroActions = (token, taskId) =>
+  authFetch(`/api/tasks/${taskId}/micro-actions/generate`, token, { method: 'POST' });
+
+export const completeMicroAction = (token, taskId, actionId) =>
+  authFetch(`/api/tasks/${taskId}/micro-actions/${actionId}/complete`, token, { method: 'POST' });
+
+export const get2MinuteAction = (token, taskId) =>
+  authFetch(`/api/tasks/${taskId}/2-minute-action`, token);
+
+export const regenerateMicroActions = (token, taskId) =>
+  authFetch(`/api/tasks/${taskId}/micro-actions/regenerate`, token, { method: 'POST' });
+
+// ========== OPPORTUNITY DISCOVERY ENGINE APIs ==========
+
+export const getOpportunitySummary = (token) =>
+  authFetch('/api/opportunities/summary', token);
+
+export const searchOpportunities = (token, params = {}) => {
+  const qs = new URLSearchParams();
+  if (params.q)        qs.set('q', params.q);
+  if (params.category) qs.set('category', params.category);
+  if (params.mode)     qs.set('mode', params.mode);
+  if (params.status)   qs.set('status', params.status);
+  if (params.sort)     qs.set('sort', params.sort);
+  if (params.page)     qs.set('page', params.page);
+  if (params.per_page) qs.set('per_page', params.per_page);
+  return authFetch(`/api/opportunities/match?${qs.toString()}`, token);
+};
+
+export const getOpportunityDetail = (token, id) =>
+  authFetch(`/api/opportunities/${id}`, token);
+
+export const saveOpportunity = (token, id) =>
+  authFetch(`/api/opportunities/${id}/save`, token, { method: 'POST' });
+
+export const unsaveOpportunity = (token, id) =>
+  authFetch(`/api/opportunities/${id}/save`, token, { method: 'DELETE' });
+
+export const getSavedOpportunities = (token) =>
+  authFetch('/api/opportunities/saved', token);
+
+export const applyToOpportunity = (token, id, payload) =>
+  authFetch(`/api/opportunities/${id}/apply`, token, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const removeApplication = (token, id) =>
+  authFetch(`/api/opportunities/${id}/apply`, token, { method: 'DELETE' });
+
+export const getMyApplications = (token) =>
+  authFetch('/api/opportunities/applications', token);
+
+export const generateTasksFromOpportunity = (token, id) =>
+  authFetch(`/api/opportunities/${id}/generate-tasks`, token, { method: 'POST' });
+
+export const submitOpportunityURL = (token, url) =>
+  authFetch('/api/opportunities/submit', token, {
+    method: 'POST',
+    body: JSON.stringify({ url }),
+  });
+
+export const triggerOpportunityCollection = (token) =>
+  authFetch('/api/opportunities/collect', token, { method: 'POST' });
+
+export const getOpportunitySources = (token) =>
+  authFetch('/api/opportunities/sources', token);
+
+export const refreshMyMatches = (token) =>
+  authFetch('/api/opportunities/refresh-matches', token, { method: 'POST' });

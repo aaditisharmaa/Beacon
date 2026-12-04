@@ -5,7 +5,11 @@ import Countdown from "./Countdown";
 import Roadmap from "./Roadmap";
 import TodoList from "./TodoList";
 import OverwhelmMode from "./OverwhelmMode";
-import { completeTask, getCompleted, getFirstStep, getNudge, getRecovery, getTasks, snoozeTask, shareTask, syncGitHub } from "./api";
+import ResistanceModal from "./ResistanceModal";
+import MicroActionsPanel from "./MicroActionsPanel";
+import XPBar from "./XPBar";
+import TaskInitiationPrompt from "./TaskInitiationPrompt";
+import { completeTask, getCompleted, getFirstStep, getNudge, getRecovery, getTasks, snoozeTask, shareTask, syncGitHub, trackPostponement, trackTaskStarted, applyIntervention } from "./api";
 import { computeAvatarState, dueText, taskTone } from "./avatarState";
 
 function greeting() {
@@ -144,7 +148,7 @@ function Recovery({ task, token, onExpired }) {
   );
 }
 
-function TaskCard({ task, token, run, openId, setOpenId, onExpired, front }) {
+function TaskCard({ task, token, run, openId, setOpenId, onExpired, front, setResistanceTask, setInitiationTask }) {
   const [shareEmail, setShareEmail] = useState("");
   const [shareMsg, setShareMsg] = useState("");
   const [showNotes, setShowNotes] = useState(false);  // Feature 6: notes toggle
@@ -263,6 +267,11 @@ function TaskCard({ task, token, run, openId, setOpenId, onExpired, front }) {
         <TodoList token={token} taskId={task.id} onExpired={onExpired} />
       )}
 
+      {/* Micro-Actions Panel */}
+      {openId === task.id && (
+        <MicroActionsPanel token={token} task={task} onExpired={onExpired} />
+      )}
+
       <FirstStep token={token} taskId={task.id} onExpired={onExpired} />
       <Recovery task={task} token={token} onExpired={onExpired} />
 
@@ -278,6 +287,19 @@ function TaskCard({ task, token, run, openId, setOpenId, onExpired, front }) {
         </button>
         <button onClick={() => run(() => completeTask(token, task.id))}>
           Done
+        </button>
+        <button
+          className="ghost small"
+          style={{ color: "var(--coral)" }}
+          onClick={() => setResistanceTask(task)}
+        >
+          😓 Struggling?
+        </button>
+        <button
+          className="ghost small"
+          onClick={() => { setInitiationTask(task); }}
+        >
+          🚀 Start
         </button>
       </div>
 
@@ -316,8 +338,11 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
   const [focusId, setFocusId] = useState(null);
   const [expanded, setExpanded] = useState(false);
   const [draggedId, setDraggedId] = useState(null);
-  const [filterTag, setFilterTag] = useState("");  // Feature 1: tag filter
-  const [overwhelmMode, setOverwhelmMode] = useState(false);  // Overwhelm Mode
+  const [filterTag, setFilterTag] = useState("");
+  const [overwhelmMode, setOverwhelmMode] = useState(false);
+  // Procrastination prevention state
+  const [resistanceTask, setResistanceTask] = useState(null);
+  const [initiationTask, setInitiationTask] = useState(null);
 
   const captureRef = useRef(null);
 
@@ -449,7 +474,7 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
 
   const focused = tasks.find((t) => t.id === focusId) ?? tasks[0];
   const others = tasks.filter((t) => t !== focused);
-  const shared = { token, run, openId, setOpenId, onExpired };
+  const shared = { token, run, openId, setOpenId, onExpired, setResistanceTask, setInitiationTask };
 
   // Feature 1: filter by tag
   const filteredTasks = filterTag
@@ -497,29 +522,51 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
               {loading ? "" : `${tasks.length} pending task(s)`}
             </p>
           </div>
-          
-          {/* Overwhelm Mode button */}
           {!loading && tasks.length > 2 && (
             <button
               onClick={() => setOverwhelmMode(true)}
-              style={{
-                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
-                border: "none",
-                borderRadius: 12,
-                padding: "12px 20px",
-                color: "white",
-                cursor: "pointer",
-                fontSize: 14,
-                fontWeight: 600,
-                boxShadow: "0 4px 12px rgba(102, 126, 234, 0.3)",
-              }}
+              style={{ background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)", border: "none", borderRadius: 12, padding: "12px 20px", color: "white", cursor: "pointer", fontSize: 14, fontWeight: 600, boxShadow: "0 4px 12px rgba(102,126,234,0.3)" }}
             >
-              😰 Overwhelmed? Calm Mode
+              😰 Overwhelmed?
             </button>
           )}
         </div>
 
-        {/* Feature 1: Tag filter buttons */}
+        {/* XP Bar - always visible */}
+        <XPBar token={token} onExpired={onExpired} />
+
+        {/* Task Initiation Prompt */}
+        {initiationTask && (
+          <TaskInitiationPrompt
+            task={initiationTask}
+            onStart={async () => {
+              await trackTaskStarted(token, initiationTask.id).catch(() => {});
+              setInitiationTask(null);
+              setOpenId(initiationTask.id);
+            }}
+            onPostpone={async () => {
+              await trackPostponement(token, initiationTask.id).catch(() => {});
+              setInitiationTask(null);
+            }}
+            onDismiss={() => setInitiationTask(null)}
+          />
+        )}
+
+        {/* Resistance Diagnosis Modal */}
+        {resistanceTask && (
+          <ResistanceModal
+            task={resistanceTask}
+            onAction={async (reason) => {
+              await applyIntervention(token, resistanceTask.id, reason).catch(() => {});
+              setOpenId(resistanceTask.id);
+              setResistanceTask(null);
+            }}
+            onReschedule={() => setResistanceTask(null)}
+            onDismiss={() => setResistanceTask(null)}
+          />
+        )}
+
+
         {allTags.length > 0 && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
             <button
