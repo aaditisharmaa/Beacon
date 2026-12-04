@@ -11,13 +11,17 @@ from rest_framework.views import APIView
 
 from .adaptive_complexity import record_completion, suggest_adjusted_complexity
 from .buffer import calculate_internal_deadline
+from .gamification_engine import GamificationEngine
 from .github_sync import sync_github_for_task
 from .llm import extract_task, generate_roadmap
-from .models import Roadmap, Task, WeeklyReview, TodoItem
+from .intervention_engine import InterventionEngine
+from .micro_action_generator import MicroActionGenerator
+from .models import Roadmap, Task, WeeklyReview, TodoItem, MicroAction, UserProfile
 from .nudge import TONES, generate_nudge, time_bucket
 from .planning import choose_plan_type
 from .priority import calculate_priority
-from .serializers import RoadmapSerializer, TaskSerializer, WeeklyReviewSerializer, TodoItemSerializer
+from .procrastination_detector import ProcrastinationDetector
+from .serializers import RoadmapSerializer, TaskSerializer, WeeklyReviewSerializer, TodoItemSerializer, MicroActionSerializer
 from .smart_deadline import suggest_deadline
 from .voice_intent import parse_voice_intent
 from .weekly_review import generate_weekly_review
@@ -122,6 +126,9 @@ class CompleteTaskView(APIView):
         task.status = "done"
         task.completed_at = timezone.now()
         task.save()
+
+        # Award XP for task completion
+        GamificationEngine.handle_task_completed(task)
 
         # Feature 19: record completion for adaptive learning
         record_completion(task)
@@ -385,3 +392,349 @@ class TodoDeleteView(APIView):
         todo = get_object_or_404(TodoItem, pk=todo_id, task=task)
         todo.delete()
         return Response({"message": "Todo deleted"}, status=status.HTTP_204_NO_CONTENT)
+
+
+# ========== PROCRASTINATION DETECTION ENDPOINTS ==========
+
+class TrackPostponementView(APIView):
+    """Track when user postpones/snoozes a task"""
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        
+        should_intervene, reason = ProcrastinationDetector.track_postponement(task)
+        
+        return Response({
+            "postponement_count": task.postponement_count,
+            "should_intervene": should_intervene,
+            "intervention_reason": reason,
+        })
+
+
+class TrackMissedStartView(APIView):
+    """Track when user misses preferred start time"""
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        
+        should_intervene, reason = ProcrastinationDetector.track_missed_start(task)
+        
+        return Response({
+            "missed_start_count": task.missed_start_count,
+            "should_intervene": should_intervene,
+            "intervention_reason": reason,
+        })
+
+
+class TrackTaskStartedView(APIView):
+    """Track when user actually starts working on a task"""
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        
+        ProcrastinationDetector.track_task_started(task)
+        
+        return Response({
+            "actual_start_time": task.actual_start_time,
+            "initiation_delay": task.initiation_delay,
+        })
+
+
+class CheckResistanceView(APIView):
+    """Check if we should show resistance diagnosis prompt"""
+    def get(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        
+        should_show, signals = ProcrastinationDetector.should_show_resistance_prompt(task)
+        insights = ProcrastinationDetector.detect_task_patterns(task)
+        
+        return Response({
+            "should_show_prompt": should_show,
+            "signals": signals,
+            "insights": insights,
+            "current_postponements": task.postponement_count,
+            "current_missed_starts": task.missed_start_count,
+        })
+
+
+class ProcrastinationSummaryView(APIView):
+    """Get user's procrastination patterns"""
+    def get(self, request):
+        days = int(request.query_params.get("days", 7))
+        summary = ProcrastinationDetector.get_procrastination_summary(request.user, days)
+        
+        return Response(summary)
+
+
+
+# ========== RESISTANCE DIAGNOSIS & INTERVENTION ENDPOINTS ==========
+
+class GetResistanceReasonsView(APIView):
+    """Get list of all resistance reasons with descriptions"""
+    def get(self, request):
+        return Response({
+            "reasons": InterventionEngine.RESISTANCE_REASONS
+        })
+
+
+class ApplyInterventionView(APIView):
+    """Apply an intervention after user selects a resistance reason"""
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        
+        resistance_reason = request.data.get("resistance_reason")
+        if not resistance_reason or resistance_reason not in InterventionEngine.RESISTANCE_REASONS:
+            return Response(
+                {"error": "Valid resistance_reason is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        result = InterventionEngine.apply_intervention(task, resistance_reason)
+        
+        return Response(result)
+
+
+class InterventionFeedbackView(APIView):
+    """Record feedback on whether intervention was helpful"""
+    def post(self, request, intervention_id):
+        was_helpful = request.data.get("was_helpful", None)
+        user_started = request.data.get("user_started", False)
+        
+        if was_helpful is None:
+            return Response(
+                {"error": "was_helpful is required"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        success = InterventionEngine.record_intervention_feedback(
+            intervention_id,
+            was_helpful,
+            user_started
+        )
+        
+        if not success:
+            return Response(
+                {"error": "Intervention not found"},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        
+        return Response({"success": True})
+
+
+class InterventionEffectivenessView(APIView):
+    """Get effectiveness statistics for interventions"""
+    def get(self, request):
+        resistance_reason = request.query_params.get("resistance_reason")
+        
+        effectiveness = InterventionEngine.get_intervention_effectiveness(
+            request.user,
+            resistance_reason
+        )
+        
+        if effectiveness is None:
+            return Response({
+                "message": "No intervention data yet"
+            })
+        
+        return Response(effectiveness)
+
+
+
+# ========== MICRO-ACTIONS SYSTEM ENDPOINTS ==========
+
+class GenerateMicroActionsView(APIView):
+    """Generate AI-powered micro-actions for a task"""
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        
+        # Check if micro-actions already exist
+        existing = MicroAction.objects.filter(task=task)
+        if existing.exists():
+            return Response({
+                "message": "Micro-actions already exist",
+                "micro_actions": MicroActionSerializer(existing, many=True).data,
+            })
+        
+        # Generate new micro-actions
+        result = MicroActionGenerator.generate_with_ai(task)
+        
+        # Save to database
+        created_actions = []
+        for i, action_text in enumerate(result["micro_actions"]):
+            micro_action = MicroAction.objects.create(
+                task=task,
+                text=action_text,
+                order=i,
+            )
+            created_actions.append(micro_action)
+        
+        return Response({
+            "micro_actions": MicroActionSerializer(created_actions, many=True).data,
+            "tiny_commitment": result.get("tiny_commitment", ""),
+            "generated_by": result.get("generated_by", "ai"),
+        })
+
+
+class GetMicroActionsView(APIView):
+    """Get existing micro-actions for a task"""
+    def get(self, request, pk):
+        task = get_object_or_404(Task, pk=pk)
+        # Allow if owner or shared
+        if task.user != request.user and not task.shared_with.filter(id=request.user.id).exists():
+            return Response({"error": "Access denied"}, status=status.HTTP_403_FORBIDDEN)
+        
+        micro_actions = MicroAction.objects.filter(task=task)
+        
+        return Response({
+            "micro_actions": MicroActionSerializer(micro_actions, many=True).data,
+            "has_actions": micro_actions.exists(),
+        })
+
+
+class CompleteMicroActionView(APIView):
+    """Mark a micro-action as completed"""
+    def post(self, request, pk, action_id):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        micro_action = get_object_or_404(MicroAction, pk=action_id, task=task)
+        
+        micro_action.completed = True
+        micro_action.completed_at = timezone.now()
+        micro_action.save()
+        
+        # Award XP for micro-action completion
+        GamificationEngine.handle_micro_action_completed(micro_action)
+        
+        # Check if all micro-actions are completed
+        total = MicroAction.objects.filter(task=task).count()
+        completed = MicroAction.objects.filter(task=task, completed=True).count()
+        
+        return Response({
+            "micro_action": MicroActionSerializer(micro_action).data,
+            "progress": {
+                "completed": completed,
+                "total": total,
+                "all_done": completed == total,
+            },
+        })
+
+
+class Get2MinuteActionView(APIView):
+    """Get a 2-minute commitment action for a task"""
+    def get(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        
+        tiny_action = MicroActionGenerator.create_2_minute_action(task)
+        first_steps = MicroActionGenerator.suggest_first_step(task)
+        
+        return Response({
+            "tiny_action": tiny_action,
+            "first_steps": first_steps,
+            "task": {
+                "id": str(task.id),
+                "title": task.title,
+                "category": task.category,
+            },
+        })
+
+
+class RegenerateMicroActionsView(APIView):
+    """Delete and regenerate micro-actions"""
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        
+        # Delete existing
+        MicroAction.objects.filter(task=task).delete()
+        
+        # Generate new
+        result = MicroActionGenerator.generate_with_ai(task)
+        
+        # Save to database
+        created_actions = []
+        for i, action_text in enumerate(result["micro_actions"]):
+            micro_action = MicroAction.objects.create(
+                task=task,
+                text=action_text,
+                order=i,
+            )
+            created_actions.append(micro_action)
+        
+        return Response({
+            "micro_actions": MicroActionSerializer(created_actions, many=True).data,
+            "tiny_commitment": result.get("tiny_commitment", ""),
+        })
+
+
+
+# ========== GAMIFICATION / XP / LEVELING ENDPOINTS ==========
+
+class GetUserProfileView(APIView):
+    """Get user's gamification profile with XP, level, stats"""
+    def get(self, request):
+        profile = GamificationEngine.get_or_create_profile(request.user)
+        level_progress = GamificationEngine.get_level_progress(profile)
+        
+        return Response({
+            "user": {
+                "username": request.user.username,
+                "email": request.user.email,
+            },
+            "total_xp": profile.total_xp,
+            "level": profile.level,
+            "level_name": level_progress["level_name"],
+            "level_progress": level_progress,
+            "current_streak": profile.current_streak,
+            "longest_streak": profile.longest_streak,
+            "tasks_completed": profile.tasks_completed,
+            "total_focus_time": profile.total_focus_time,
+            "tasks_started_on_time": profile.tasks_started_on_time,
+            "consistency_score": profile.consistency_score,
+            "last_activity_date": profile.last_activity_date.isoformat() if profile.last_activity_date else None,
+        })
+
+
+class GetXPHistoryView(APIView):
+    """Get recent XP transactions"""
+    def get(self, request):
+        limit = int(request.query_params.get("limit", 20))
+        history = GamificationEngine.get_xp_history(request.user, limit)
+        
+        return Response({
+            "transactions": history,
+            "count": len(history),
+        })
+
+
+class AwardManualXPView(APIView):
+    """Award XP manually (for testing or special events)"""
+    def post(self, request):
+        amount = int(request.data.get("amount", 0))
+        reason = request.data.get("reason", "manual_award")
+        
+        if amount <= 0:
+            return Response(
+                {"error": "amount must be positive"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        xp_awarded, level_up, new_level = GamificationEngine.award_xp(
+            request.user,
+            reason,
+            amount=amount
+        )
+        
+        profile = GamificationEngine.get_or_create_profile(request.user)
+        
+        return Response({
+            "xp_awarded": xp_awarded,
+            "total_xp": profile.total_xp,
+            "level_up": level_up,
+            "new_level": new_level,
+            "current_level": profile.level,
+        })
+
+
+class GetLevelInfoView(APIView):
+    """Get information about levels and XP requirements"""
+    def get(self, request):
+        return Response({
+            "xp_values": GamificationEngine.XP_VALUES,
+            "level_thresholds": GamificationEngine.LEVEL_THRESHOLDS,
+            "level_names": GamificationEngine.LEVEL_NAMES,
+        })

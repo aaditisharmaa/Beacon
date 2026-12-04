@@ -47,3 +47,11 @@ class TodoItemSerializer(serializers.ModelSerializer):
         model = TodoItem
         fields = ["id", "task", "text", "is_done", "created_at", "completed_at", "order"]
         read_only_fields = ["id", "created_at", "completed_at"]
+
+
+
+class MicroActionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TodoItem  # MicroAction has same structure as TodoItem
+        fields = ["id", "task", "text", "order", "completed", "completed_at"]
+        read_only_fields = ["id", "completed_at"]
