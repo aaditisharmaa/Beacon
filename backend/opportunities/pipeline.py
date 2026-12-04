@@ -128,12 +128,18 @@ class OpportunityPipeline:
 
             if fp_url and fp_url in existing_norm:
                 duplicate_count += 1
-                # Update reg_status on existing record
+                # Update reg_status and deadline on existing record
                 try:
-                    Opportunity.objects.filter(original_source_url__icontains=fp_url.split("://", 1)[-1]).update(
-                        registration_status=_compute_reg_status(raw),
-                        updated_at=dj_tz.now(),
-                    )
+                    update_fields = {
+                        "registration_status": _compute_reg_status(raw),
+                        "updated_at": dj_tz.now(),
+                    }
+                    if raw.registration_deadline:
+                        update_fields["registration_deadline"] = raw.registration_deadline
+                        update_fields["deadline"] = raw.registration_deadline
+                    Opportunity.objects.filter(
+                        original_source_url__icontains=fp_url.split("://", 1)[-1]
+                    ).update(**update_fields)
                     updated_count += 1
                 except Exception:
                     pass
