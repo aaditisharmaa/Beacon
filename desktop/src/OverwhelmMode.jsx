@@ -69,7 +69,7 @@ export default function OverwhelmMode({ tasks, token, onTaskSelect, onExit }) {
         </div>
 
         <h1 style={styles.calmMessage}>
-          Bas ek kaam karo. Baaki sab bhool jao.
+          Focus on one task. Forget about the rest.
         </h1>
 
         <div style={styles.taskCard}>
@@ -94,13 +94,13 @@ export default function OverwhelmMode({ tasks, token, onTaskSelect, onExit }) {
 
           <div style={styles.encouragement}>
             {currentTask.complexity <= 2 && (
-              <p>💡 This one is easy! Just {Math.ceil(currentTask.complexity * 30)} minutes ka kaam hai.</p>
+              <p>💡 This one is easy! About {Math.ceil(currentTask.complexity * 30)} minutes of work.</p>
             )}
             {currentTask.complexity === 3 && (
-              <p>💡 Chalo, isko kar lete hain. Break leke karo, bas start karo.</p>
+              <p>💡 Let's do this. Take breaks if needed, just get started.</p>
             )}
             {currentTask.complexity >= 4 && (
-              <p>💡 Bada kaam hai, but you can do it. Choti choti steps mein sochte hain 👇</p>
+              <p>💡 This is challenging, but you can do it. Let's break it into small steps 👇</p>
             )}
           </div>
         </div>
@@ -111,7 +111,7 @@ export default function OverwhelmMode({ tasks, token, onTaskSelect, onExit }) {
             onClick={() => setShowMicroSteps(!showMicroSteps)}
             style={styles.microStepsToggle}
           >
-            {showMicroSteps ? "▼" : "▶"} Kaise start karein? (Baby steps)
+            {showMicroSteps ? "▼" : "▶"} How to get started? (Baby steps)
           </button>
 
           {showMicroSteps && (
@@ -124,7 +124,7 @@ export default function OverwhelmMode({ tasks, token, onTaskSelect, onExit }) {
               ))}
               <li style={{ ...styles.microStepItem, fontWeight: 600, color: "var(--green)" }}>
                 <span style={styles.stepNumber}>✓</span>
-                You got this! Bas 5 min ka commitment karo.
+                You got this! Just commit to 5 minutes.
               </li>
             </ul>
           )}
@@ -150,7 +150,7 @@ export default function OverwhelmMode({ tasks, token, onTaskSelect, onExit }) {
         </div>
 
         <p style={styles.reminder}>
-          Remember: Progress &gt; Perfection. Bas shuru kar do, baaki apne aap ho jayega! 💪
+          Remember: Progress &gt; Perfection. Just start, the rest will follow! 💪
         </p>
       </div>
     </div>
