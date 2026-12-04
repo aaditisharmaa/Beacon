@@ -21,6 +21,24 @@ class Task(models.Model):
     # Feature 1 — tags  e.g. ["exam", "lab", "assignment"]
     tags             = models.JSONField(default=list, blank=True)
 
+    # STUDENT-CENTRIC FIELDS
+    # Task type: assignment, exam, project, lab, quiz, homework
+    TASK_TYPE_CHOICES = [
+        ("assignment", "Assignment"),
+        ("exam", "Exam"),
+        ("project", "Project"),
+        ("lab", "Lab Work"),
+        ("quiz", "Quiz"),
+        ("homework", "Homework"),
+        ("other", "Other"),
+    ]
+    task_type        = models.CharField(max_length=20, choices=TASK_TYPE_CHOICES, default="other", blank=True)
+    subject          = models.CharField(max_length=100, blank=True, default="")  # e.g. "Data Structures", "Web Dev"
+    total_marks      = models.IntegerField(null=True, blank=True)  # out of how many marks
+    obtained_marks   = models.IntegerField(null=True, blank=True)  # what you scored (after completion)
+    weightage        = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)  # % of final grade
+    course_code      = models.CharField(max_length=20, blank=True, default="")  # e.g. "CS201", "DBMS-301"
+
     # Feature 9 — recurring tasks
     REPEAT_CHOICES = [
         ("none",    "None"),

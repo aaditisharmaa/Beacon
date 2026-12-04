@@ -66,6 +66,12 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
         complexity: r.complexity,
         planned_start: toLocalInput(new Date(Date.now() + 2 * 3600 * 1000).toISOString()),
         tags: [],  // Feature 1: initialize empty tags
+        // Student fields
+        task_type: "other",
+        subject: "",
+        total_marks: null,
+        weightage: null,
+        course_code: "",
       });
     } catch (err) {
       handleError(err);
@@ -186,6 +192,12 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
         complexity: Number(draft.complexity),
         planned_start: draft.planned_start ? new Date(draft.planned_start).toISOString() : null,
         tags: draft.tags || [],  // Feature 1: send tags
+        // Student fields
+        task_type: draft.task_type || "other",
+        subject: draft.subject?.trim() || "",
+        total_marks: draft.total_marks ? Number(draft.total_marks) : null,
+        weightage: draft.weightage ? Number(draft.weightage) : null,
+        course_code: draft.course_code?.trim() || "",
       });
       setText("");
       setDraft(null);
@@ -248,6 +260,73 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
             }
           />
         </label>
+
+        {/* STUDENT-CENTRIC FIELDS */}
+        <div style={{ marginTop: 12, padding: 12, background: "var(--line)", borderRadius: 8 }}>
+          <strong style={{ fontSize: 13 }}>📚 Student Info (Optional)</strong>
+          
+          <label className="muted" style={{ marginTop: 8, display: "block" }}>
+            Type:
+            <select
+              value={draft.task_type || "other"}
+              onChange={(e) => setDraft({ ...draft, task_type: e.target.value })}
+              style={{ marginLeft: 8, padding: "4px 8px", fontSize: 13 }}
+            >
+              <option value="other">Other</option>
+              <option value="assignment">📝 Assignment</option>
+              <option value="exam">📖 Exam</option>
+              <option value="project">🚀 Project</option>
+              <option value="lab">🧪 Lab Work</option>
+              <option value="quiz">❓ Quiz</option>
+              <option value="homework">✏️ Homework</option>
+            </select>
+          </label>
+
+          <label className="muted" style={{ marginTop: 8, display: "block" }}>
+            Subject/Course:
+            <input
+              value={draft.subject || ""}
+              onChange={(e) => setDraft({ ...draft, subject: e.target.value })}
+              placeholder="e.g. Data Structures, Web Dev"
+              style={{ marginLeft: 8, flex: 1, fontSize: 13, width: "60%" }}
+            />
+          </label>
+
+          <label className="muted" style={{ marginTop: 8, display: "block" }}>
+            Course Code:
+            <input
+              value={draft.course_code || ""}
+              onChange={(e) => setDraft({ ...draft, course_code: e.target.value })}
+              placeholder="e.g. CS201, DBMS-301"
+              style={{ marginLeft: 8, fontSize: 13, width: "40%" }}
+            />
+          </label>
+
+          <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+            <label className="muted" style={{ flex: 1 }}>
+              Total Marks:
+              <input
+                type="number"
+                value={draft.total_marks || ""}
+                onChange={(e) => setDraft({ ...draft, total_marks: e.target.value })}
+                placeholder="e.g. 100"
+                style={{ marginLeft: 8, fontSize: 13, width: "60px" }}
+              />
+            </label>
+
+            <label className="muted" style={{ flex: 1 }}>
+              Weightage (%):
+              <input
+                type="number"
+                step="0.1"
+                value={draft.weightage || ""}
+                onChange={(e) => setDraft({ ...draft, weightage: e.target.value })}
+                placeholder="e.g. 20"
+                style={{ marginLeft: 8, fontSize: 13, width: "60px" }}
+              />
+            </label>
+          </div>
+        </div>
 
         {/* Feature 1: Tags input */}
         <div>

@@ -4,6 +4,7 @@ import Capture from "./Capture";
 import Countdown from "./Countdown";
 import Roadmap from "./Roadmap";
 import TodoList from "./TodoList";
+import OverwhelmMode from "./OverwhelmMode";
 import { completeTask, getCompleted, getFirstStep, getNudge, getRecovery, getTasks, snoozeTask, shareTask, syncGitHub } from "./api";
 import { computeAvatarState, dueText, taskTone } from "./avatarState";
 
@@ -316,6 +317,7 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
   const [expanded, setExpanded] = useState(false);
   const [draggedId, setDraggedId] = useState(null);
   const [filterTag, setFilterTag] = useState("");  // Feature 1: tag filter
+  const [overwhelmMode, setOverwhelmMode] = useState(false);  // Overwhelm Mode
 
   const captureRef = useRef(null);
 
@@ -469,6 +471,22 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
     className: draggedId === taskId ? "task toned dragging" : undefined,
   });
 
+  // If Overwhelm Mode is active, show only that view
+  if (overwhelmMode) {
+    return (
+      <OverwhelmMode
+        tasks={tasks}
+        token={token}
+        onTaskSelect={(task) => {
+          setOverwhelmMode(false);
+          setFocusId(task.id);
+          setOpenId(task.id);
+        }}
+        onExit={() => setOverwhelmMode(false)}
+      />
+    );
+  }
+
   return (
     <>
       <div className="tasks">
@@ -479,6 +497,26 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
               {loading ? "" : `${tasks.length} pending task(s)`}
             </p>
           </div>
+          
+          {/* Overwhelm Mode button */}
+          {!loading && tasks.length > 2 && (
+            <button
+              onClick={() => setOverwhelmMode(true)}
+              style={{
+                background: "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                border: "none",
+                borderRadius: 12,
+                padding: "12px 20px",
+                color: "white",
+                cursor: "pointer",
+                fontSize: 14,
+                fontWeight: 600,
+                boxShadow: "0 4px 12px rgba(102, 126, 234, 0.3)",
+              }}
+            >
+              😰 Overwhelmed? Calm Mode
+            </button>
+          )}
         </div>
 
         {/* Feature 1: Tag filter buttons */}

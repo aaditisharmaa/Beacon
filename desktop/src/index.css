@@ -28,6 +28,18 @@ body.dark-mode {
   --coral: #c04656;
 }
 
+/* Breathing animation for Overwhelm Mode */
+@keyframes breathe {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
 body {
   margin: 0;
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;

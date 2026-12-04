@@ -14,6 +14,8 @@ class TaskSerializer(serializers.ModelSerializer):
             # new fields
             "tags", "repeat", "notes", "deadline_suggested",
             "github_repo", "last_commit", "last_commit_at",
+            # student-centric fields
+            "task_type", "subject", "total_marks", "obtained_marks", "weightage", "course_code",
         ]
         read_only_fields = [
             "id", "internal_deadline", "snooze_count", "status", "priority_score",
