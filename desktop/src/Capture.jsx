@@ -26,6 +26,7 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [voice, setVoice] = useState("idle"); // idle | recording | transcribing
+  const [tagInput, setTagInput] = useState("");  // Feature 1: tags
 
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -64,6 +65,7 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
         deadline: toLocalInput(r.deadline),
         complexity: r.complexity,
         planned_start: toLocalInput(new Date(Date.now() + 2 * 3600 * 1000).toISOString()),
+        tags: [],  // Feature 1: initialize empty tags
       });
     } catch (err) {
       handleError(err);
@@ -183,15 +185,28 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
         deadline: new Date(draft.deadline).toISOString(),
         complexity: Number(draft.complexity),
         planned_start: draft.planned_start ? new Date(draft.planned_start).toISOString() : null,
+        tags: draft.tags || [],  // Feature 1: send tags
       });
       setText("");
       setDraft(null);
+      setTagInput("");
       await onSaved();
     } catch (err) {
       handleError(err);
     } finally {
       setBusy(false);
     }
+  }
+
+  function addTag() {
+    const tag = tagInput.trim().toLowerCase();
+    if (!tag || draft.tags.includes(tag)) return;
+    setDraft({ ...draft, tags: [...draft.tags, tag] });
+    setTagInput("");
+  }
+
+  function removeTag(tag) {
+    setDraft({ ...draft, tags: draft.tags.filter((t) => t !== tag) });
   }
 
   if (draft) {
@@ -233,6 +248,45 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
             }
           />
         </label>
+
+        {/* Feature 1: Tags input */}
+        <div>
+          <label className="muted">Tags (e.g. exam, lab, assignment)</label>
+          <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+            <input
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addTag())}
+              placeholder="Type tag and press Enter"
+              style={{ flex: 1 }}
+            />
+            <button type="button" className="ghost small" onClick={addTag}>
+              Add
+            </button>
+          </div>
+          {draft.tags && draft.tags.length > 0 && (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+              {draft.tags.map((tag) => (
+                <span
+                  key={tag}
+                  style={{
+                    fontSize: 12,
+                    padding: "4px 10px",
+                    borderRadius: 999,
+                    background: "#f4d35e",
+                    color: "#121212",
+                    cursor: "pointer",
+                  }}
+                  onClick={() => removeTag(tag)}
+                  title="Click to remove"
+                >
+                  {tag} ×
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
         {error && <p className="error">{error}</p>}
         <div className="actions">
           <button onClick={save} disabled={busy}>

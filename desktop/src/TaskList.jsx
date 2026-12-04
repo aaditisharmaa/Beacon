@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Calendar from "./Calendar";
 import Capture from "./Capture";
+import Countdown from "./Countdown";
 import Roadmap from "./Roadmap";
-import { completeTask, getCompleted, getFirstStep, getNudge, getRecovery, getTasks, snoozeTask } from "./api";
+import { completeTask, getCompleted, getFirstStep, getNudge, getRecovery, getTasks, snoozeTask, shareTask, syncGitHub } from "./api";
 import { computeAvatarState, dueText, taskTone } from "./avatarState";
 
 function greeting() {
@@ -20,7 +21,6 @@ function startOfWeek() {
   return d;
 }
 
-// sidebar ke stat tiles ke liye numbers
 function computeStats(pending, done) {
   const today = new Date().toDateString();
   const weekStart = startOfWeek();
@@ -143,15 +143,41 @@ function Recovery({ task, token, onExpired }) {
 }
 
 function TaskCard({ task, token, run, openId, setOpenId, onExpired, front }) {
+  const [shareEmail, setShareEmail] = useState("");
+  const [shareMsg, setShareMsg] = useState("");
+  const [showNotes, setShowNotes] = useState(false);  // Feature 6: notes toggle
+
+  async function handleShare() {
+    if (!shareEmail.trim()) return;
+    try {
+      await shareTask(token, task.id, shareEmail);
+      setShareMsg(`Shared with ${shareEmail}`);
+      setShareEmail("");
+    } catch (e) {
+      setShareMsg(e.message);
+    }
+  }
+
+  async function handleGitHubSync() {
+    try {
+      await syncGitHub(token, task.id);
+      await run(() => Promise.resolve());
+    } catch (e) {
+      // silent fail
+    }
+  }
+
   return (
-  
     <div className={`task toned tone-${taskTone(task)}${front ? " front" : ""}`}>
       <div className="task-top">
         <strong>{task.title}</strong>
         <span className="score">{task.priority_score}</span>
       </div>
       <p className="muted">{task.priority_reason}</p>
-      <p className="muted">Due: {new Date(task.deadline).toLocaleString()}</p>
+      {/* Feature 3: Live countdown — BIGGER and more visible */}
+      <div style={{ marginTop: 8, marginBottom: 8 }}>
+        <Countdown deadline={task.deadline} />
+      </div>
       {task.planned_start && (
         <p className="muted">
           You will start: {new Date(task.planned_start).toLocaleString()}
@@ -162,8 +188,77 @@ function TaskCard({ task, token, run, openId, setOpenId, onExpired, front }) {
           Aim to finish by: {new Date(task.internal_deadline).toLocaleString()}
         </p>
       )}
+
+      {/* Feature 1: Tags */}
+      {task.tags && task.tags.length > 0 && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+          {task.tags.map((tag) => (
+            <span
+              key={tag}
+              style={{
+                fontSize: 11,
+                padding: "2px 8px",
+                borderRadius: 999,
+                background: "var(--yellow)",
+                color: "var(--ink)",
+              }}
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {/* Feature 12: Notes */}
+      {task.notes && (
+        <div style={{ marginTop: 10 }}>
+          <button
+            className="ghost small"
+            onClick={() => setShowNotes(!showNotes)}
+          >
+            {showNotes ? "Hide" : "Show"} Notes
+          </button>
+          {showNotes && (
+            <div
+              style={{
+                marginTop: 8,
+                padding: 12,
+                background: "#fff1c9",
+                borderRadius: 12,
+                fontSize: 13,
+                whiteSpace: "pre-wrap",
+              }}
+            >
+              {task.notes}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Feature 18: GitHub commit */}
+      {task.github_repo && (
+        <div style={{ marginTop: 10, padding: 10, background: "#f0f0f0", borderRadius: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+            <span style={{ fontSize: 12, fontWeight: 600 }}>📦 {task.github_repo}</span>
+            <button className="ghost small" onClick={handleGitHubSync}>
+              Refresh
+            </button>
+          </div>
+          {task.last_commit ? (
+            <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+              Last commit: {task.last_commit.slice(0, 60)}...
+            </p>
+          ) : (
+            <p className="muted" style={{ fontSize: 12, margin: 0 }}>
+              No commits yet
+            </p>
+          )}
+        </div>
+      )}
+
       <FirstStep token={token} taskId={task.id} onExpired={onExpired} />
       <Recovery task={task} token={token} onExpired={onExpired} />
+
       <div className="actions">
         <button
           className="ghost"
@@ -178,6 +273,27 @@ function TaskCard({ task, token, run, openId, setOpenId, onExpired, front }) {
           Done
         </button>
       </div>
+
+      {/* Feature 16: Share task - cleaner UI */}
+      <details style={{ marginTop: 12 }}>
+        <summary style={{ cursor: "pointer", fontSize: 13, color: "var(--muted)" }}>
+          Share this task
+        </summary>
+        <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
+          <input
+            type="email"
+            placeholder="Enter email"
+            value={shareEmail}
+            onChange={(e) => setShareEmail(e.target.value)}
+            style={{ flex: 1, fontSize: 13, padding: "6px 10px" }}
+          />
+          <button className="ghost small" onClick={handleShare}>
+            Share
+          </button>
+        </div>
+        {shareMsg && <p className="muted" style={{ marginTop: 6 }}>{shareMsg}</p>}
+      </details>
+
       {openId === task.id && (
         <Roadmap token={token} taskId={task.id} onExpired={onExpired} />
       )}
@@ -192,6 +308,43 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
   const [openId, setOpenId] = useState(null);
   const [focusId, setFocusId] = useState(null);
   const [expanded, setExpanded] = useState(false);
+  const [draggedId, setDraggedId] = useState(null);
+  const [filterTag, setFilterTag] = useState("");  // Feature 1: tag filter
+
+  const captureRef = useRef(null);
+
+  // Feature 10: custom order from localStorage
+  function loadCustomOrder() {
+    try {
+      const stored = localStorage.getItem("beacon_task_order");
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveCustomOrder(order) {
+    try {
+      localStorage.setItem("beacon_task_order", JSON.stringify(order));
+    } catch {
+      // ignore
+    }
+  }
+
+  function applyCustomOrder(taskList) {
+    const order = loadCustomOrder();
+    if (order.length === 0) return taskList;
+    const map = new Map(taskList.map((t) => [t.id, t]));
+    const sorted = [];
+    order.forEach((id) => {
+      if (map.has(id)) sorted.push(map.get(id));
+    });
+    // append tasks not in custom order
+    taskList.forEach((t) => {
+      if (!order.includes(t.id)) sorted.push(t);
+    });
+    return sorted;
+  }
 
   async function run(action) {
     try {
@@ -201,7 +354,8 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
         getTasks(token),
         getCompleted(token).catch(() => []),
       ]);
-      setTasks(pending);
+      // Feature 10: apply custom drag order
+      setTasks(applyCustomOrder(pending));
       onStats?.(computeStats(pending, done));
     } catch (err) {
       if (err.message === "SESSION_EXPIRED") onExpired();
@@ -213,18 +367,44 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
     }
   }
 
-  // screen pehli baar khulte hi tasks lao
+  // Feature 10: drag handlers
+  function handleDragStart(e, taskId) {
+    setDraggedId(taskId);
+    e.dataTransfer.effectAllowed = "move";
+  }
+
+  function handleDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+  }
+
+  function handleDrop(e, targetId) {
+    e.preventDefault();
+    if (!draggedId || draggedId === targetId) return;
+
+    const newOrder = [...tasks];
+    const dragIdx = newOrder.findIndex((t) => t.id === draggedId);
+    const targetIdx = newOrder.findIndex((t) => t.id === targetId);
+
+    if (dragIdx === -1 || targetIdx === -1) return;
+
+    const [removed] = newOrder.splice(dragIdx, 1);
+    newOrder.splice(targetIdx, 0, removed);
+
+    setTasks(newOrder);
+    saveCustomOrder(newOrder.map((t) => t.id));
+    setDraggedId(null);
+  }
+
   useEffect(() => {
     run(() => Promise.resolve());
   }, []);
 
-  // tasks badle toh avatar ko naya tone/message bhejo
   useEffect(() => {
     if (loading) return;
     window.beacon?.sendAvatarState(computeAvatarState(tasks));
   }, [tasks, loading]);
 
-  // AI ki Hinglish line aane par avatar ki template line badal do
   useEffect(() => {
     if (loading || !tasks[0]) return undefined;
     const top = tasks[0];
@@ -236,20 +416,52 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
           window.beacon?.sendAvatarState({ tone: base.tone, message: r.message });
         }
       })
-      .catch(() => {
-        // AI na chale toh template wali line rehne do
-      });
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [tasks, loading]);
 
-  // logout par avatar ko reset karo
   useEffect(() => () => window.beacon?.sendAvatarState(null), []);
+
+  // Feature 6: Keyboard shortcuts
+  useEffect(() => {
+    function handleKey(e) {
+      if (e.ctrlKey && e.key === "n") {
+        e.preventDefault();
+        captureRef.current?.querySelector("textarea")?.focus();
+      }
+      if (e.key === "Escape") {
+        setOpenId(null);
+      }
+    }
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
 
   const focused = tasks.find((t) => t.id === focusId) ?? tasks[0];
   const others = tasks.filter((t) => t !== focused);
   const shared = { token, run, openId, setOpenId, onExpired };
+
+  // Feature 1: filter by tag
+  const filteredTasks = filterTag
+    ? tasks.filter((t) => t.tags && t.tags.includes(filterTag))
+    : tasks;
+
+  const displayFocused = filteredTasks.find((t) => t.id === focusId) ?? filteredTasks[0];
+  const displayOthers = filteredTasks.filter((t) => t !== displayFocused);
+
+  // Feature 1: collect all unique tags
+  const allTags = [...new Set(tasks.flatMap((t) => t.tags || []))].sort();
+
+  // Feature 10: drag props
+  const dragProps = (taskId) => ({
+    draggable: expanded,  // only draggable in expanded view
+    onDragStart: (e) => handleDragStart(e, taskId),
+    onDragOver: handleDragOver,
+    onDrop: (e) => handleDrop(e, taskId),
+    className: draggedId === taskId ? "task toned dragging" : undefined,
+  });
 
   return (
     <>
@@ -263,22 +475,47 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
           </div>
         </div>
 
-        <Capture
-          token={token}
-          onSaved={() => run(() => Promise.resolve())}
-          onExpired={onExpired}
-          incoming={incoming}
-        />
-
-        {error && <p className="error">{error}</p>}
-        {loading && <p className="muted">Loading...</p>}
-        {!loading && !error && tasks.length === 0 && (
-          <div className="empty">
-            <p className="muted">No pending tasks. Check your wall 🎉</p>
+        {/* Feature 1: Tag filter buttons */}
+        {allTags.length > 0 && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+            <button
+              className={filterTag === "" ? "small" : "ghost small"}
+              onClick={() => setFilterTag("")}
+            >
+              All ({tasks.length})
+            </button>
+            {allTags.map((tag) => (
+              <button
+                key={tag}
+                className={filterTag === tag ? "small" : "ghost small"}
+                onClick={() => setFilterTag(tag)}
+              >
+                {tag} ({tasks.filter((t) => t.tags?.includes(tag)).length})
+              </button>
+            ))}
           </div>
         )}
 
-        {tasks.length > 1 && (
+        <div ref={captureRef}>
+          <Capture
+            token={token}
+            onSaved={() => run(() => Promise.resolve())}
+            onExpired={onExpired}
+            incoming={incoming}
+          />
+        </div>
+
+        {error && <p className="error">{error}</p>}
+        {loading && <p className="muted">Loading...</p>}
+        {!loading && !error && filteredTasks.length === 0 && (
+          <div className="empty">
+            <p className="muted">
+              {filterTag ? `No tasks with tag "${filterTag}"` : "No pending tasks. Check your wall 🎉"}
+            </p>
+          </div>
+        )}
+
+        {filteredTasks.length > 1 && (
           <div className="stack-bar">
             <span className="muted">
               {expanded ? "All tasks" : "Top priority on top"}
@@ -299,19 +536,21 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
           </div>
         )}
 
-        {tasks.length > 0 &&
+        {filteredTasks.length > 0 &&
           (expanded ? (
             <div className="list">
-              {tasks.map((t) => (
-                <TaskCard key={t.id} task={t} {...shared} />
+              {filteredTasks.map((t) => (
+                <div key={t.id} {...dragProps(t.id)}>
+                  <TaskCard task={t} {...shared} />
+                </div>
               ))}
             </div>
           ) : (
             <div className="deck">
-              <TaskCard task={focused} {...shared} front />
-              {others.length > 0 && (
+              <TaskCard task={displayFocused} {...shared} front />
+              {displayOthers.length > 0 && (
                 <div className="peeks">
-                  {others.slice(0, 3).map((t, i) => (
+                  {displayOthers.slice(0, 3).map((t, i) => (
                     <div
                       key={t.id}
                       role="button"
@@ -327,8 +566,8 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
                   ))}
                 </div>
               )}
-              {others.length > 3 && (
-                <p className="muted more">+{others.length - 3} more in the stack</p>
+              {displayOthers.length > 3 && (
+                <p className="muted more">+{displayOthers.length - 3} more in the stack</p>
               )}
             </div>
           ))}

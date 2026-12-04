@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Roadmap, Task
+from .models import Roadmap, Task, WeeklyReview
 
 
 
@@ -11,10 +11,14 @@ class TaskSerializer(serializers.ModelSerializer):
             "id", "title", "deadline", "internal_deadline", "planned_start", "complexity", "snooze_count",
             "status", "priority_score", "priority_reason",
             "created_at", "completed_at",
+            # new fields
+            "tags", "repeat", "notes", "deadline_suggested",
+            "github_repo", "last_commit", "last_commit_at",
         ]
         read_only_fields = [
             "id", "internal_deadline", "snooze_count", "status", "priority_score",
             "priority_reason", "created_at", "completed_at",
+            "deadline_suggested", "last_commit", "last_commit_at",
         ]
 
     def validate_complexity(self, value):
@@ -28,4 +32,9 @@ class RoadmapSerializer(serializers.ModelSerializer):
         model = Roadmap
         fields = ["id", "task", "plan_type", "steps", "resources", "is_active", "created_at"]
 
-    
+
+class WeeklyReviewSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = WeeklyReview
+        fields = ["id", "week_start", "summary", "groq_advice", "created_at"]
+        read_only_fields = ["id", "created_at"]

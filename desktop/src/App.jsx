@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import Analytics from "./Analytics";
 import CalendarSync from "./CalendarSync";
+import DailyDigest from "./DailyDigest";
 import MeetingMode from "./MeetingMode";
 import FocusPanel from "./FocusPanel";
 import Login from "./Login";
@@ -9,6 +10,9 @@ import Onboarding from "./Onboarding";
 import Sprite from "./Sprite";
 import TaskList from "./TaskList";
 import Wall from "./Wall";
+import WeeklyReviewPage from "./WeeklyReviewPage";
+import { useDarkMode } from "./useDarkMode";
+import { playToneSound } from "./sounds";
 import {
   clearTokens,
   getProfile,
@@ -27,8 +31,17 @@ export default function App() {
   const [taskVersion, setTaskVersion] = useState(0);
   const [meetingTitle, setMeetingTitle] = useState("");
   const [ended, setEnded] = useState(null);
-  // undefined = load ho raha hai, null = load nahi hua (app phir bhi chalao)
   const [profile, setProfile] = useState(undefined);
+
+  // Feature 2: Dark mode
+  const [dark, setDark] = useDarkMode();
+
+  // Feature 8: Daily digest
+  const [showDigest, setShowDigest] = useState(false);
+  const digestShown = useRef(false);
+
+  // Feature 4: Sound on tone change
+  const lastTone = useRef(null);
 
   function signIn(t) {
     saveTokens(t);
@@ -81,6 +94,26 @@ export default function App() {
       cancelled = true;
     };
   }, [tokens?.access]);
+
+  // Feature 8: Show daily digest once per session after login
+  useEffect(() => {
+    if (tokens?.access && !digestShown.current && profile?.onboarded) {
+      digestShown.current = true;
+      setTimeout(() => setShowDigest(true), 2000);  // 2 seconds after login
+    }
+  }, [tokens?.access, profile]);
+
+  // Feature 4: Play sound when avatar tone escalates
+  useEffect(() => {
+    return window.beacon?.onAvatarState((state) => {
+      if (state?.tone && state.tone !== lastTone.current) {
+        if (lastTone.current !== null) {
+          playToneSound(state.tone);
+        }
+        lastTone.current = state.tone;
+      }
+    });
+  }, []);
 
   // avatar pe click hua: Tasks screen kholo aur clipboard ka text Capture ko bhejo
   useEffect(
@@ -236,6 +269,13 @@ export default function App() {
           >
             Focus mode
           </button>
+          {/* Feature 14: Weekly review */}
+          <button
+            className={"nav-item" + (view === "review" ? " active" : "")}
+            onClick={() => setView("review")}
+          >
+            📊 Weekly review
+          </button>
         </nav>
 
         <div className="side-bottom">
@@ -248,6 +288,10 @@ export default function App() {
             </span>
             <span>{profile?.full_name || "My profile"}</span>
           </button>
+          {/* Feature 2: Dark mode toggle */}
+          <button className="nav-item" onClick={() => setDark(!dark)}>
+            {dark ? "☀️ Light" : "🌙 Dark"} mode
+          </button>
           <button className="nav-item logout" onClick={signOut}>
             Log out
           </button>
@@ -255,6 +299,15 @@ export default function App() {
       </aside>
 
       <main className="main">
+        {/* Feature 8: Daily digest popup */}
+        {showDigest && (
+          <DailyDigest
+            token={tokens.access}
+            onExpired={renew}
+            onClose={() => setShowDigest(false)}
+          />
+        )}
+
         {ended && view !== "meeting" && (
           <div
             className="task"
@@ -296,6 +349,9 @@ export default function App() {
             onTasksChanged={() => setTaskVersion((v) => v + 1)}
           />
         )}        {view === "focus" && <FocusPanel />}
+        {view === "review" && (
+          <WeeklyReviewPage key={tokens.access} token={tokens.access} onExpired={renew} />
+        )}
         {view === "profile" && profile && (
           <Onboarding
             token={tokens.access}

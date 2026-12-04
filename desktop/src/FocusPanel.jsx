@@ -5,6 +5,10 @@ const DURATIONS = [1, 15, 25, 45, 60];
 const STORAGE_KEY = "beacon_focus_apps";
 const MAX_MINUTES = 720;
 
+// Feature 7: Pomodoro mode — 25min work, 5min break cycles
+const POMODORO_WORK = 25;
+const POMODORO_BREAK = 5;
+
 function loadSaved() {
   try {
     const v = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -44,6 +48,9 @@ export default function FocusPanel() {
   const [error, setError] = useState("");
   const [loadingApps, setLoadingApps] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [pomodoro, setPomodoro] = useState(false);
+  const [pomodoroPhase, setPomodoroPhase] = useState("work"); // work | break
+  const [pomodoroCount, setPomodoroCount] = useState(0);
 
   async function refreshApps() {
     setLoadingApps(true);
@@ -99,13 +106,34 @@ export default function FocusPanel() {
   async function start() {
     setError("");
     try {
-      const res = await api.focusStart({ minutes, allowed: selected });
+      const res = await api.focusStart({ minutes: pomodoro ? (pomodoroPhase === "work" ? POMODORO_WORK : POMODORO_BREAK) : minutes, allowed: selected });
       if (!res?.ok) setError(res?.error || "Could not start focus mode");
       else if (res.state) setState(res.state);
     } catch (err) {
       setError(err.message);
     }
   }
+
+  // Feature 7: when focus session ends, check if pomodoro mode and auto-start break/work
+  useEffect(() => {
+    if (!pomodoro || state.active) return;
+    if (state.summary?.completed) {
+      // session just ended successfully
+      if (pomodoroPhase === "work") {
+        setPomodoroPhase("break");
+        setPomodoroCount((c) => c + 1);
+        // auto-start break after 2 seconds
+        setTimeout(() => start(), 2000);
+      } else {
+        setPomodoroPhase("work");
+        // avatar celebrates
+        window.beacon?.sendAvatarState({
+          tone: "friendly",
+          message: `Pomodoro ${pomodoroCount + 1} done! Ready for another round? 🎉`,
+        });
+      }
+    }
+  }, [state, pomodoro, pomodoroPhase]);
 
   async function stop() {
     try {
@@ -166,26 +194,39 @@ export default function FocusPanel() {
           {state.error && <p className="error">{state.error}</p>}
 
           <p className="fm-label">How long?</p>
-          <div className="fm-row">
-            {DURATIONS.map((d) => (
-              <button
-                key={d}
-                className={"fm-chip" + (minutes === d && !custom ? " on" : "")}
-                onClick={() => pickPreset(d)}
-              >
-                {d === 1 ? "1 min (test)" : `${d} min`}
-              </button>
-            ))}
+          
+          {/* Feature 7: Pomodoro checkbox */}
+          <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
             <input
-              className={"fm-custom" + (custom ? " on" : "")}
-              type="number"
-              min="1"
-              max={MAX_MINUTES}
-              placeholder="Custom (min)"
-              value={custom}
-              onChange={onCustomChange}
+              type="checkbox"
+              checked={pomodoro}
+              onChange={(e) => setPomodoro(e.target.checked)}
             />
-          </div>
+            <span>🍅 Pomodoro mode (25min work + 5min break cycles)</span>
+          </label>
+
+          {!pomodoro && (
+            <div className="fm-row">
+              {DURATIONS.map((d) => (
+                <button
+                  key={d}
+                  className={"fm-chip" + (minutes === d && !custom ? " on" : "")}
+                  onClick={() => pickPreset(d)}
+                >
+                  {d === 1 ? "1 min (test)" : `${d} min`}
+                </button>
+              ))}
+              <input
+                className={"fm-custom" + (custom ? " on" : "")}
+                type="number"
+                min="1"
+                max={MAX_MINUTES}
+                placeholder="Custom (min)"
+                value={custom}
+                onChange={onCustomChange}
+              />
+            </div>
+          )}
 
           <div className="fm-row fm-between">
             <p className="fm-label">Which apps are allowed?</p>

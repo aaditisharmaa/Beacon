@@ -19,9 +19,12 @@ const APP_URL = app.isPackaged
 const TONES = ["friendly", "nudging", "strict"];
 const AVATAR_W = 280;
 const AVATAR_H = 240;
+const WIDGET_W = 300;
+const WIDGET_H = 200;
 
 let mainWin = null;
 let avatarWin = null;
+let widgetWin = null;  // Feature 20: minimal widget window
 let lastState = null; // task wali line (TaskList bhejta hai)
 let avatarOverride = null; // Focus mode ki line, jab tak hai tab tak ye upar rehti hai
 let idleTimer = null;
@@ -298,18 +301,47 @@ function createAvatarWindow() {
   return win;
 }
 
+// Feature 20: Desktop widget window (minimal mode)
+function createWidgetWindow() {
+  const { x, y } = screen.getPrimaryDisplay().workArea;
+
+  const win = new BrowserWindow({
+    width: WIDGET_W,
+    height: WIDGET_H,
+    x: x + 20,
+    y: y + 20,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    resizable: false,
+    skipTaskbar: true,
+    webPreferences: webPrefs(),
+  });
+
+  if (app.isPackaged) {
+    win.loadFile(path.join(__dirname, "..", "dist", "index.html"), { hash: "/widget" });
+  } else {
+    win.loadURL(`${APP_URL}/#/widget`);
+  }
+
+  return win;
+}
+
 function startApp() {
   mainWin = createMainWindow();
   avatarWin = createAvatarWindow();
+  widgetWin = createWidgetWindow();  // Feature 20
   startIdleMonitoring();
 
-  // main window band hone par avatar bhi band, aur focus watcher bhi
+  // main window band hone par avatar + widget bhi band, aur focus watcher bhi
   mainWin.on("closed", () => {
     focus.stop();
     stopIdleMonitoring();
     if (avatarWin && !avatarWin.isDestroyed()) avatarWin.close();
+    if (widgetWin && !widgetWin.isDestroyed()) widgetWin.close();
     mainWin = null;
     avatarWin = null;
+    widgetWin = null;
     lastState = null;
     avatarOverride = null;
   });

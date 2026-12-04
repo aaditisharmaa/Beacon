@@ -14,6 +14,20 @@
   --radius: 24px;
 }
 
+/* Feature 2: Dark mode */
+body.dark-mode {
+  --bg: #0f1117;
+  --ink: #e8e8ef;
+  --card: #1a1d27;
+  --line: #2a2d37;
+  --muted: #9a9aa5;
+  --pink: #d896b8;
+  --yellow: #d4b34e;
+  --green: #93a56a;
+  --blue: #95a7cc;
+  --coral: #c04656;
+}
+
 body {
   margin: 0;
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
@@ -31,6 +45,16 @@ html.avatar-mode body {
   background: transparent;
   min-height: 0;
   overflow: hidden;
+}
+
+/* widget window: compact display */
+html.widget-mode,
+html.widget-mode body {
+  background: transparent;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
 }
 
 /* ---------- basic controls ---------- */
@@ -631,7 +655,45 @@ button:disabled {
   margin-top: 10px;
 }
 
-/* ---------- wall page wrapper (wall ka asli styling wall.css mein hai) ---------- */
+/* Feature 3: Live countdown — urgent tasks get red text */
+.countdown {
+  font-weight: 700;
+}
+.countdown.urgent {
+  color: var(--coral);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+/* Feature 5: Roadmap checkboxes */
+.roadmap-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.roadmap-step input[type="checkbox"] {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+.roadmap-step.done {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+/* Feature 10: Drag and drop visual feedback */
+.task.dragging {
+  opacity: 0.5;
+  transform: scale(0.98);
+}
+.task.drag-over {
+  border-top: 3px solid var(--pink);
+}
+
+/* wall page wrapper (wall ka asli styling wall.css mein hai) */
 .wall-page {
   flex: 1;
   min-width: 0;

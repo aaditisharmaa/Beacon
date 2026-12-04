@@ -151,3 +151,39 @@ export const extractMeeting = (token, title, notes) =>
   });
 
 export const getRecentEvents = (token) => authFetch('/api/calendar/events?recent=1', token);
+
+// ========== NEW ENDPOINTS (20 features) ==========
+
+// Feature 1: filter tasks by tag
+export const getTasksByTag = (token, tag) =>
+  authFetch(`/api/tasks/?tag=${encodeURIComponent(tag)}`, token);
+
+// Feature 13: smart deadline suggestion
+export const suggestDeadline = (token, title, complexity) =>
+  authFetch('/api/tasks/suggest-deadline', token, {
+    method: 'POST',
+    body: JSON.stringify({ title, complexity }),
+  });
+
+// Feature 14: weekly review
+export const getWeeklyReviews = (token) => authFetch('/api/tasks/weekly-review', token);
+export const createWeeklyReview = (token) =>
+  authFetch('/api/tasks/weekly-review', token, { method: 'POST' });
+
+// Feature 16: share task
+export const shareTask = (token, id, email) =>
+  authFetch(`/api/tasks/${id}/share`, token, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+
+// Feature 17: voice intent parsing
+export const parseVoiceIntent = (token, text) =>
+  authFetch('/api/tasks/voice-intent', token, {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  });
+
+// Feature 18: GitHub sync
+export const syncGitHub = (token, id) =>
+  authFetch(`/api/tasks/${id}/github-sync`, token, { method: 'POST' });

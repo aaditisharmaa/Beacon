@@ -2,19 +2,25 @@ import logging
 
 from django.core.cache import cache
 from django.db import transaction
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .adaptive_complexity import record_completion, suggest_adjusted_complexity
 from .buffer import calculate_internal_deadline
+from .github_sync import sync_github_for_task
 from .llm import extract_task, generate_roadmap
-from .models import Roadmap, Task
+from .models import Roadmap, Task, WeeklyReview
 from .nudge import TONES, generate_nudge, time_bucket
 from .planning import choose_plan_type
 from .priority import calculate_priority
-from .serializers import RoadmapSerializer, TaskSerializer
+from .serializers import RoadmapSerializer, TaskSerializer, WeeklyReviewSerializer
+from .smart_deadline import suggest_deadline
+from .voice_intent import parse_voice_intent
+from .weekly_review import generate_weekly_review
 
 logger = logging.getLogger(__name__)
 
@@ -23,19 +29,30 @@ class TaskListCreateView(generics.ListCreateAPIView):
     serializer_class = TaskSerializer
 
     def get_queryset(self):
-        return Task.objects.filter(user=self.request.user)
+        qs = Task.objects.filter(Q(user=self.request.user) | Q(shared_with=self.request.user)).distinct()
+        # Feature 1: filter by tag
+        tag = self.request.query_params.get("tag")
+        if tag:
+            qs = qs.filter(tags__contains=[tag])
+        return qs
 
     def perform_create(self, serializer):
         data = serializer.validated_data
+        complexity = data.get("complexity", 3)
+
+        # Feature 19: adaptive complexity adjustment
+        adjusted = suggest_adjusted_complexity(self.request.user, complexity)
+
         score, reason = calculate_priority(
-            data["deadline"], data.get("complexity", 3), 0
+            data["deadline"], adjusted, 0
         )
         serializer.save(
             user=self.request.user,
+            complexity=adjusted,
             priority_score=score,
             priority_reason=reason,
             internal_deadline=calculate_internal_deadline(
-                data["deadline"], data.get("complexity", 3)
+                data["deadline"], adjusted
             ),
         )
 
@@ -105,6 +122,30 @@ class CompleteTaskView(APIView):
         task.status = "done"
         task.completed_at = timezone.now()
         task.save()
+
+        # Feature 19: record completion for adaptive learning
+        record_completion(task)
+
+        # Feature 9: recurring — auto-create next instance
+        if task.repeat != "none":
+            from datetime import timedelta
+            delta_map = {"daily": 1, "weekly": 7, "monthly": 30}
+            days = delta_map.get(task.repeat, 0)
+            if days:
+                next_deadline = task.deadline + timedelta(days=days)
+                Task.objects.create(
+                    user=task.user,
+                    title=task.title,
+                    deadline=next_deadline,
+                    complexity=task.complexity,
+                    tags=task.tags,
+                    repeat=task.repeat,
+                    notes=task.notes,
+                    github_repo=task.github_repo,
+                    priority_score=0,
+                    internal_deadline=calculate_internal_deadline(next_deadline, task.complexity),
+                )
+
         return Response(TaskSerializer(task).data)
 
 
@@ -198,3 +239,90 @@ class NudgeView(APIView):
             cache.set(key, message, 6 * 3600)
 
         return Response({"message": message})
+
+
+# ========== NEW ENDPOINTS ==========
+
+# Feature 13: Smart deadline suggestion
+class SuggestDeadlineView(APIView):
+    def post(self, request):
+        title = (request.data.get("title") or "").strip()
+        complexity = int(request.data.get("complexity", 3))
+        if not title:
+            return Response({"error": "title required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        pending_count = Task.objects.filter(user=request.user, status="pending").count()
+
+        try:
+            result = suggest_deadline(title, complexity, pending_count)
+        except Exception:
+            logger.exception("Deadline suggestion failed")
+            return Response(
+                {"error": "Could not suggest a deadline"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        return Response(result)
+
+
+# Feature 14: Weekly review
+class WeeklyReviewView(APIView):
+    def get(self, request):
+        """Returns all past reviews"""
+        reviews = WeeklyReview.objects.filter(user=request.user).order_by("-week_start")
+        return Response(WeeklyReviewSerializer(reviews, many=True).data)
+
+    def post(self, request):
+        """Generates a new review for this week"""
+        try:
+            review = generate_weekly_review(request.user)
+        except Exception:
+            logger.exception("Weekly review generation failed")
+            return Response(
+                {"error": "Could not generate review"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        return Response(WeeklyReviewSerializer(review).data, status=status.HTTP_201_CREATED)
+
+
+# Feature 16: Share task with another user
+class ShareTaskView(APIView):
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        email = (request.data.get("email") or "").strip()
+        if not email:
+            return Response({"error": "email required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        from django.contrib.auth import get_user_model
+        User = get_user_model()
+        try:
+            other_user = User.objects.get(email=email)
+        except User.DoesNotExist:
+            return Response({"error": "User not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        if other_user == request.user:
+            return Response({"error": "Cannot share with yourself"}, status=status.HTTP_400_BAD_REQUEST)
+
+        task.shared_with.add(other_user)
+        return Response({"message": f"Task shared with {email}"})
+
+
+# Feature 17: Voice intent parsing
+class VoiceIntentView(APIView):
+    def post(self, request):
+        text = (request.data.get("text") or "").strip()
+        if not text:
+            return Response({"error": "text required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        result = parse_voice_intent(text)
+        return Response(result)
+
+
+# Feature 18: Sync GitHub commits for a task
+class GitHubSyncView(APIView):
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        updated = sync_github_for_task(task)
+        if updated:
+            return Response(TaskSerializer(task).data)
+        else:
+            return Response({"message": "No new commits or repo not set"})
