@@ -288,19 +288,33 @@ function TaskCard({ task, token, run, openId, setOpenId, onExpired, front, setRe
         <button onClick={() => run(() => completeTask(token, task.id))}>
           Done
         </button>
-        <button
-          className="ghost small"
-          style={{ color: "var(--coral)" }}
-          onClick={() => setResistanceTask(task)}
-        >
-          😓 Struggling?
-        </button>
-        <button
-          className="ghost small"
-          onClick={() => { setInitiationTask(task); }}
-        >
-          🚀 Start
-        </button>
+
+        {/* Show "Struggling?" only if snoozed 2+ times OR deadline within 48h */}
+        {(task.snooze_count >= 2 || (new Date(task.deadline) - Date.now()) / 36e5 <= 48) && (
+          <button
+            className="ghost small"
+            style={{ color: "var(--coral)" }}
+            onClick={() => setResistanceTask(task)}
+          >
+            😓 Struggling?
+          </button>
+        )}
+
+        {/* Show "Start" only if preferred_start_time is within 30 min OR deadline within 6h */}
+        {(() => {
+          const hoursLeft = (new Date(task.deadline) - Date.now()) / 36e5;
+          const startSoon = task.preferred_start_time
+            ? Math.abs(new Date(task.preferred_start_time) - Date.now()) / 60000 <= 30
+            : false;
+          return (hoursLeft <= 6 || startSoon) ? (
+            <button
+              className="ghost small"
+              onClick={() => setInitiationTask(task)}
+            >
+              🚀 Start
+            </button>
+          ) : null;
+        })()}
       </div>
 
       {/* Feature 16: Share task - cleaner UI */}
