@@ -14,6 +14,10 @@ from .views import (
     SnoozeTaskView,
     SuggestDeadlineView,
     TaskListCreateView,
+    TodoCreateView,
+    TodoDeleteView,
+    TodoListView,
+    TodoUpdateView,
     VoiceIntentView,
     WeeklyReviewView,
 )
@@ -36,4 +40,9 @@ urlpatterns = [
     path("<uuid:pk>/recovery", RecoveryView.as_view()),
     path("<uuid:pk>/share", ShareTaskView.as_view()),
     path("<uuid:pk>/github-sync", GitHubSyncView.as_view()),
+    # Todo list endpoints
+    path("<uuid:pk>/todos", TodoListView.as_view()),
+    path("<uuid:pk>/todos/create", TodoCreateView.as_view()),
+    path("<uuid:pk>/todos/<uuid:todo_id>", TodoUpdateView.as_view()),
+    path("<uuid:pk>/todos/<uuid:todo_id>/delete", TodoDeleteView.as_view()),
 ]

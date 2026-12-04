@@ -13,11 +13,11 @@ from .adaptive_complexity import record_completion, suggest_adjusted_complexity
 from .buffer import calculate_internal_deadline
 from .github_sync import sync_github_for_task
 from .llm import extract_task, generate_roadmap
-from .models import Roadmap, Task, WeeklyReview
+from .models import Roadmap, Task, WeeklyReview, TodoItem
 from .nudge import TONES, generate_nudge, time_bucket
 from .planning import choose_plan_type
 from .priority import calculate_priority
-from .serializers import RoadmapSerializer, TaskSerializer, WeeklyReviewSerializer
+from .serializers import RoadmapSerializer, TaskSerializer, WeeklyReviewSerializer, TodoItemSerializer
 from .smart_deadline import suggest_deadline
 from .voice_intent import parse_voice_intent
 from .weekly_review import generate_weekly_review
@@ -326,3 +326,62 @@ class GitHubSyncView(APIView):
             return Response(TaskSerializer(task).data)
         else:
             return Response({"message": "No new commits or repo not set"})
+
+
+# ========== TODO LIST ENDPOINTS ==========
+
+class TodoListView(APIView):
+    """Get all todos for a task"""
+    def get(self, request, pk):
+        task = get_object_or_404(Task, pk=pk)
+        # Allow access if owner or shared with user
+        if task.user != request.user and not task.shared_with.filter(id=request.user.id).exists():
+            return Response({"error": "Access denied"}, status=status.HTTP_403_FORBIDDEN)
+        
+        todos = task.todos.all()
+        return Response(TodoItemSerializer(todos, many=True).data)
+
+
+class TodoCreateView(APIView):
+    """Create a new todo item for a task"""
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        text = (request.data.get("text") or "").strip()
+        if not text:
+            return Response({"error": "text required"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        order = request.data.get("order", 0)
+        todo = TodoItem.objects.create(task=task, text=text, order=order)
+        return Response(TodoItemSerializer(todo).data, status=status.HTTP_201_CREATED)
+
+
+class TodoUpdateView(APIView):
+    """Update a todo item (toggle done, change text, reorder)"""
+    def patch(self, request, pk, todo_id):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        todo = get_object_or_404(TodoItem, pk=todo_id, task=task)
+        
+        if "is_done" in request.data:
+            todo.is_done = request.data["is_done"]
+            if todo.is_done and not todo.completed_at:
+                todo.completed_at = timezone.now()
+            elif not todo.is_done:
+                todo.completed_at = None
+        
+        if "text" in request.data:
+            todo.text = request.data["text"].strip()
+        
+        if "order" in request.data:
+            todo.order = request.data["order"]
+        
+        todo.save()
+        return Response(TodoItemSerializer(todo).data)
+
+
+class TodoDeleteView(APIView):
+    """Delete a todo item"""
+    def delete(self, request, pk, todo_id):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        todo = get_object_or_404(TodoItem, pk=todo_id, task=task)
+        todo.delete()
+        return Response({"message": "Todo deleted"}, status=status.HTTP_204_NO_CONTENT)

@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Roadmap, Task, WeeklyReview
+from .models import Roadmap, Task, WeeklyReview, TodoItem
 
 
 
@@ -38,3 +38,10 @@ class WeeklyReviewSerializer(serializers.ModelSerializer):
         model = WeeklyReview
         fields = ["id", "week_start", "summary", "groq_advice", "created_at"]
         read_only_fields = ["id", "created_at"]
+
+
+class TodoItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TodoItem
+        fields = ["id", "task", "text", "is_done", "created_at", "completed_at", "order"]
+        read_only_fields = ["id", "created_at", "completed_at"]

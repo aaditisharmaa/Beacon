@@ -103,3 +103,21 @@ class ComplexityHistory(models.Model):
 
     def __str__(self):
         return f"ComplexHist user={self.user_id} stated={self.stated}"
+
+
+# Todo List feature - checklist items for each task
+class TodoItem(models.Model):
+    id          = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    task        = models.ForeignKey(Task, on_delete=models.CASCADE, related_name="todos")
+    text        = models.CharField(max_length=500)
+    is_done     = models.BooleanField(default=False)
+    created_at  = models.DateTimeField(auto_now_add=True)
+    completed_at= models.DateTimeField(null=True, blank=True)
+    order       = models.IntegerField(default=0)  # for custom ordering
+
+    class Meta:
+        ordering = ["order", "created_at"]
+
+    def __str__(self):
+        status = "✓" if self.is_done else "○"
+        return f"{status} {self.text}"

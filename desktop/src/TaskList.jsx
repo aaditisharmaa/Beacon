@@ -3,6 +3,7 @@ import Calendar from "./Calendar";
 import Capture from "./Capture";
 import Countdown from "./Countdown";
 import Roadmap from "./Roadmap";
+import TodoList from "./TodoList";
 import { completeTask, getCompleted, getFirstStep, getNudge, getRecovery, getTasks, snoozeTask, shareTask, syncGitHub } from "./api";
 import { computeAvatarState, dueText, taskTone } from "./avatarState";
 
@@ -254,6 +255,11 @@ function TaskCard({ task, token, run, openId, setOpenId, onExpired, front }) {
             </p>
           )}
         </div>
+      )}
+
+      {/* Todo List feature */}
+      {openId === task.id && (
+        <TodoList token={token} taskId={task.id} onExpired={onExpired} />
       )}
 
       <FirstStep token={token} taskId={task.id} onExpired={onExpired} />

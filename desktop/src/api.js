@@ -187,3 +187,25 @@ export const parseVoiceIntent = (token, text) =>
 // Feature 18: GitHub sync
 export const syncGitHub = (token, id) =>
   authFetch(`/api/tasks/${id}/github-sync`, token, { method: 'POST' });
+
+// ========== TODO LIST ENDPOINTS ==========
+
+export const getTodos = (token, taskId) =>
+  authFetch(`/api/tasks/${taskId}/todos`, token);
+
+export const createTodo = (token, taskId, text, order = 0) =>
+  authFetch(`/api/tasks/${taskId}/todos/create`, token, {
+    method: 'POST',
+    body: JSON.stringify({ text, order }),
+  });
+
+export const updateTodo = (token, taskId, todoId, updates) =>
+  authFetch(`/api/tasks/${taskId}/todos/${todoId}`, token, {
+    method: 'PATCH',
+    body: JSON.stringify(updates),
+  });
+
+export const deleteTodo = (token, taskId, todoId) =>
+  authFetch(`/api/tasks/${taskId}/todos/${todoId}/delete`, token, {
+    method: 'DELETE',
+  });
