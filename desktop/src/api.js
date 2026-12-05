@@ -11,7 +11,9 @@ export async function login(email, password) {
     try { const d = await res.json(); if (d.detail) msg = d.detail; } catch {}
     throw new Error(msg);
   }
-  return res.json(); // { access, refresh }
+  const tokens = await res.json(); // { access, refresh }
+  // Attach the email so saveTokens can key per-user storage correctly
+  return { ...tokens, _email: email.trim().toLowerCase() };
 }
 
 export async function register(email, password, fullName, username) {
@@ -83,27 +85,57 @@ export const getCompleted = (token) =>
 
 const STORAGE_KEY = "beacon_tokens";
 
+// ── Per-user token storage ────────────────────────────────────────────────
+// beacon_tokens_all  = { "a@x.com": {access,refresh,_email}, ... }
+// beacon_tokens      = { access, refresh, _email }  ← active user (legacy compat)
+//
+// Multiple accounts can be remembered simultaneously.
+// Switching accounts: call saveTokens() with the new user's tokens.
+// Their old tokens remain in beacon_tokens_all under their email key.
+
+function _getAllSaved() {
+  try { return JSON.parse(localStorage.getItem("beacon_tokens_all") || "{}"); } catch { return {}; }
+}
+function _setAllSaved(map) {
+  try { localStorage.setItem("beacon_tokens_all", JSON.stringify(map)); } catch {}
+}
+
 export function saveTokens(tokens) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens));
-  } catch {
-    // storage na chale toh bhi app chalegi, bas login yaad nahi rahega
-  }
+  // tokens must have { access, refresh, _email }
+  const email = tokens._email || "default";
+  // Save in per-user map
+  const all = _getAllSaved();
+  all[email] = tokens;
+  _setAllSaved(all);
+  // Also save as the active user
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens)); } catch {}
 }
 
 export function loadTokens() {
+  // Load the active user's tokens
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return null;
-  }
+    const d = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (d?.access && d?.refresh) return d;
+  } catch {}
+  // Fall back: return any saved user
+  const all = _getAllSaved();
+  const entries = Object.values(all);
+  return entries.length ? entries[0] : null;
 }
 
 export function clearTokens() {
   try {
+    // Remove active user from both stores
+    const active = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    const email = active?._email;
+    if (email) {
+      const all = _getAllSaved();
+      delete all[email];
+      _setAllSaved(all);
+    }
     localStorage.removeItem(STORAGE_KEY);
   } catch {
-    // ignore
+    try { localStorage.removeItem(STORAGE_KEY); } catch {}
   }
 }
 
@@ -115,6 +147,7 @@ export async function refreshAccess(refresh) {
   });
   if (!res.ok) throw new Error("SESSION_EXPIRED");
   return res.json(); // { access }
+  // Note: App.jsx spreads { ...saved, access } so _email is preserved
 }
 
 export const getNudge = (token, id, tone) =>

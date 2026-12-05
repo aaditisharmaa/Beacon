@@ -26,13 +26,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         return v
 
     def validate_username(self, value):
-        v = value.strip()
-        if v and User.objects.filter(username__iexact=v).exists():
-            raise serializers.ValidationError("This username is already taken.")
-        # Basic character check
+        # Username field is cosmetic only — stored in Profile.full_name, not used for auth.
+        # Only validate characters if provided.
         import re
-        if v and not re.match(r'^[\w.@+-]+$', v):
-            raise serializers.ValidationError("Username can only contain letters, numbers, and . @ + - _")
+        v = value.strip()
+        if v and not re.match(r'^[\w .@+-]+$', v):
+            raise serializers.ValidationError("Username can only contain letters, numbers, spaces and . @ + - _")
         return v
 
     def validate_password(self, value):
@@ -48,21 +47,12 @@ class RegisterSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         email     = validated_data["email"]
         full_name = validated_data.get("full_name", "").strip()
-        username  = validated_data.get("username", "").strip()
-
-        # Use email as username if none provided
-        if not username:
-            username = email
-
-        # Ensure username uniqueness (edge case: email used as username collides)
-        base = username
-        i = 1
-        while User.objects.filter(username__iexact=username).exists():
-            username = f"{base}{i}"
-            i += 1
+        # username field is used as a display hint but login always uses email
+        # so we always store username = email to keep SimpleJWT auth working
+        display_username = validated_data.get("username", "").strip()
 
         user = User.objects.create_user(
-            username=username,
+            username=email,          # always email — this is what JWT authenticates against
             email=email,
             password=validated_data["password"],
         )
@@ -71,10 +61,12 @@ class RegisterSerializer(serializers.ModelSerializer):
             user.last_name  = " ".join(full_name.split()[1:]) if len(full_name.split()) > 1 else ""
             user.save(update_fields=["first_name", "last_name"])
 
-        # Pre-populate Profile with full_name
+        # Pre-populate Profile with full_name; store display username in profile if given
         Profile.objects.update_or_create(
             user=user,
-            defaults={"full_name": full_name},
+            defaults={
+                "full_name": full_name or display_username or email.split("@")[0],
+            },
         )
         return user
 
@@ -114,7 +106,14 @@ class ProfileSerializer(serializers.ModelSerializer):
         return obj.user.email
 
     def get_username(self, obj):
-        return obj.user.username
+        # Return profile full_name as display username if available, else email prefix
+        try:
+            fn = obj.user.profile.full_name
+            if fn:
+                return fn
+        except Exception:
+            pass
+        return obj.user.email.split("@")[0]
 
     def validate_year(self, value):
         if not 1 <= value <= 4:

@@ -77,8 +77,8 @@ export default function Login({ onLogin }) {
     if (!loginEmail.trim() || !loginPassword) return;
     setLoginError(""); setLoginBusy(true);
     try {
-      const tokens = await login(loginEmail.trim(), loginPassword);
-      onLogin(tokens);
+      const tokens = await login(loginEmail.trim().toLowerCase(), loginPassword);
+      onLogin(tokens); // tokens includes _email for per-user storage
     } catch (err) {
       setLoginError(
         err instanceof TypeError
@@ -118,7 +118,7 @@ export default function Login({ onLogin }) {
 
     setRegBusy(true);
     try {
-      await register(reg.email.trim(), reg.password, reg.fullName.trim(), reg.username.trim());
+      await register(reg.email.trim().toLowerCase(), reg.password, reg.fullName.trim(), reg.username.trim());
       setMode("done");
     } catch (err) {
       setRegError(
@@ -146,7 +146,7 @@ export default function Login({ onLogin }) {
           <button
             style={S.btn}
             onClick={() => {
-              setLoginEmail(reg.email);
+              setLoginEmail(reg.email.trim().toLowerCase());
               setMode("login");
             }}
           >
