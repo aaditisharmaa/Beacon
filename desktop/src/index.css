@@ -359,6 +359,16 @@ button:disabled {
   border-radius: 50%;
   background: var(--ink);
 }
+/* Opportunity deadline dot — amber colour, different from task dot */
+.cal-day.opp-due::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
 .tl-item {
   display: flex;
   gap: 12px;

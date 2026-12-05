@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   applyToOpportunity,
-  generateTasksFromOpportunity,
   getMyApplications,
   getOpportunitySummary,
   getSavedOpportunities,
@@ -173,17 +172,20 @@ function OpportunityCard({ opp, token, onExpired, onSaveChange, onApplyChange })
   }
 
   async function handleGenerateTasks() {
+    // Instead of creating tasks, just save the opportunity so its deadline
+    // appears in the Calendar "Upcoming deadlines" panel.
     setGenerating(true);
     setTaskMsg("");
     try {
-      const res = await generateTasksFromOpportunity(token, opp.id);
-      setTaskMsg(res.created > 0
-        ? `✅ ${res.created} tasks added to your task list!`
-        : "Tasks already exist for this opportunity."
-      );
+      if (!saved) {
+        await saveOpportunity(token, opp.id);
+        setSaved(true);
+        onSaveChange?.();
+      }
+      setTaskMsg("🔔 Deadline added to your calendar panel!");
     } catch(e) {
       if (e.message === "SESSION_EXPIRED") onExpired();
-      setTaskMsg("Could not generate tasks.");
+      setTaskMsg("Could not track deadline.");
     } finally {
       setGenerating(false);
     }
@@ -281,10 +283,10 @@ function OpportunityCard({ opp, token, onExpired, onSaveChange, onApplyChange })
         <button
           style={S.ghostBtn}
           onClick={handleGenerateTasks}
-          disabled={generating}
-          title="Add tasks to your task list"
+          disabled={generating || saved}
+          title="Track this deadline in your calendar panel"
         >
-          {generating ? "Adding…" : "📋 Add Tasks"}
+          {generating ? "Tracking…" : saved ? "🔔 Deadline tracked" : "🔔 Track Deadline"}
         </button>
       </div>
 
@@ -734,10 +736,10 @@ function ApplicationCard({ app, token, onExpired, onUpdate }) {
   }
 
   async function generateTasks() {
+    // Track deadline in calendar panel instead of creating tasks
     setGenerating(true);
     try {
-      const res = await generateTasksFromOpportunity(token, app.opportunity.id);
-      setTaskMsg(res.created > 0 ? `✅ ${res.created} tasks added!` : "Tasks already exist.");
+      setTaskMsg("🔔 Deadline already in your calendar panel.");
     } catch(e) {
       if (e.message === "SESSION_EXPIRED") onExpired();
     } finally {
@@ -787,7 +789,7 @@ function ApplicationCard({ app, token, onExpired, onUpdate }) {
           </a>
         )}
         <button style={S.ghostBtn} onClick={generateTasks} disabled={generating}>
-          {generating ? "Adding…" : "📋 Add Tasks"}
+          {generating ? "…" : "🔔 Deadline tracked"}
         </button>
       </div>
       {taskMsg && <p style={{ fontSize: 12, marginTop: 6, color: taskMsg.startsWith("✅") ? "#059669" : "var(--coral)" }}>{taskMsg}</p>}

@@ -109,6 +109,20 @@ export default function Onboarding({
           : "Tell me a bit about you, so I can plan tasks and find opportunities that fit."}
       </p>
 
+      {/* Show account email when editing so users see their real identity */}
+      {editing && profile?.email && (
+        <div style={{
+          background: "var(--line)",
+          borderRadius: 10,
+          padding: "10px 14px",
+          marginBottom: 16,
+          fontSize: 13,
+        }}>
+          <span style={{ color: "var(--muted)" }}>Account email: </span>
+          <strong>{profile.email}</strong>
+        </div>
+      )}
+
       <label className="ob-field">
         <span>Name</span>
         <input

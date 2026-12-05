@@ -105,6 +105,9 @@ class Task(models.Model):
     # Feature 12 — quick notes per task
     notes            = models.TextField(blank=True, default="")
 
+    # Syllabus — optional paste of course syllabus for AI study plan generation
+    syllabus         = models.TextField(blank=True, default="")
+
     # Feature 13 — smart deadline suggestion (store if AI-suggested)
     deadline_suggested = models.BooleanField(default=False)
 

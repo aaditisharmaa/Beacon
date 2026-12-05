@@ -72,6 +72,7 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
         total_marks: null,
         weightage: null,
         course_code: "",
+        syllabus: "",
       });
     } catch (err) {
       handleError(err);
@@ -198,6 +199,7 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
         total_marks: draft.total_marks ? Number(draft.total_marks) : null,
         weightage: draft.weightage ? Number(draft.weightage) : null,
         course_code: draft.course_code?.trim() || "",
+        syllabus: draft.syllabus?.trim() || "",
       });
       setText("");
       setDraft(null);
@@ -326,6 +328,34 @@ export default function Capture({ token, onSaved, onExpired, incoming }) {
               />
             </label>
           </div>
+
+          {/* Syllabus — optional, triggers AI study plan in Roadmap */}
+          <label className="muted" style={{ marginTop: 10, display: "block" }}>
+            Syllabus (optional):
+          </label>
+          <textarea
+            rows={4}
+            value={draft.syllabus || ""}
+            onChange={(e) => setDraft({ ...draft, syllabus: e.target.value })}
+            placeholder={"Paste your syllabus or list topics here.\nBEACON will generate a full study plan with YouTube playlists.\n\nExample:\nUnit 1: SQL, Normalization, ER Diagrams\nUnit 2: Transactions, ACID, Concurrency"}
+            style={{
+              width: "100%",
+              marginTop: 6,
+              fontSize: 12,
+              padding: "8px 10px",
+              borderRadius: 8,
+              border: "1px solid var(--line)",
+              background: "var(--bg)",
+              color: "var(--ink)",
+              resize: "vertical",
+              boxSizing: "border-box",
+            }}
+          />
+          {draft.syllabus?.trim() && (
+            <p style={{ fontSize: 11, color: "var(--green)", marginTop: 4 }}>
+              ✓ Syllabus saved — click "Roadmap" after creating the task to get your AI study plan.
+            </p>
+          )}
         </div>
 
         {/* Feature 1: Tags input */}

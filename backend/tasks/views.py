@@ -14,7 +14,7 @@ from .adaptive_complexity import record_completion, suggest_adjusted_complexity
 from .buffer import calculate_internal_deadline
 from .gamification_engine import GamificationEngine
 from .github_sync import sync_github_for_task
-from .llm import extract_task, generate_roadmap
+from .llm import extract_task, generate_roadmap, generate_study_plan
 from .intervention_engine import InterventionEngine
 from .micro_action_generator import MicroActionGenerator
 from .models import FocusSession, Roadmap, Task, WeeklyReview, TodoItem, MicroAction, UserProfile
@@ -914,3 +914,73 @@ class FocusSessionHistoryView(APIView):
             for s in sessions
         ]
         return Response({"sessions": data, "count": len(data)})
+
+
+# ========== SYLLABUS STUDY PLAN ==========
+
+class StudyPlanView(APIView):
+    """
+    POST /api/tasks/<pk>/study-plan
+    Generates a topic-by-topic study plan from the task's syllabus field.
+    Returns topics with YouTube search links for one-shot videos, full playlists and practice.
+    """
+    def post(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+
+        if task.status != "pending":
+            return Response(
+                {"error": "Only pending tasks can generate a study plan"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        syllabus = (request.data.get("syllabus") or task.syllabus or "").strip()
+        if not syllabus:
+            return Response(
+                {"error": "No syllabus provided. Add one in the task form or pass it in the request body."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Save syllabus to task if provided in body
+        if request.data.get("syllabus") and not task.syllabus:
+            task.syllabus = syllabus
+            task.save(update_fields=["syllabus"])
+
+        hours_left = max(1, (task.deadline - timezone.now()).total_seconds() / 3600)
+
+        try:
+            plan = generate_study_plan(
+                task_title=task.title,
+                syllabus_text=syllabus,
+                subject=task.subject or "",
+                hours_left=hours_left,
+                complexity=task.complexity,
+            )
+        except Exception:
+            logger.exception("Study plan generation failed")
+            return Response(
+                {"error": "Could not generate a study plan. Please try again."},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+
+        return Response({
+            "task_id":   str(task.id),
+            "task_title": task.title,
+            "subject":    task.subject or "",
+            "hours_left": round(hours_left, 1),
+            "summary":    plan["summary"],
+            "topics":     plan["topics"],
+            "topic_count": len(plan["topics"]),
+        })
+
+
+class UpdateSyllabusView(APIView):
+    """
+    PATCH /api/tasks/<pk>/syllabus
+    Save or update the syllabus text for a task.
+    """
+    def patch(self, request, pk):
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        syllabus = (request.data.get("syllabus") or "").strip()
+        task.syllabus = syllabus
+        task.save(update_fields=["syllabus"])
+        return Response({"syllabus": task.syllabus, "task_id": str(task.id)})

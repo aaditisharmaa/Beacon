@@ -5,6 +5,7 @@ import DailyDigest from "./DailyDigest";
 import MeetingMode from "./MeetingMode";
 import FocusPanel from "./FocusPanel";
 import Login from "./Login";
+import Leaderboard from "./Leaderboard";
 import Opportunities from "./Opportunities";
 import Onboarding from "./Onboarding";
 import Sprite from "./Sprite";
@@ -13,6 +14,10 @@ import Wall from "./Wall";
 import WeeklyReviewPage from "./WeeklyReviewPage";
 import { useDarkMode } from "./useDarkMode";
 import { playToneSound } from "./sounds";
+
+// Singleton refresh promise — prevents multiple parallel token refresh calls
+// when several API requests all expire at the same moment.
+let _renewPromise = null;
 import {
   clearTokens,
   getProfile,
@@ -59,15 +64,25 @@ export default function App() {
 
   // saved refresh token se naya access token lo
   async function renew() {
+    // If a refresh is already in flight, reuse it — prevents repeated 401 → renew loops
+    if (_renewPromise) return _renewPromise;
+
     const saved = loadTokens();
-    if (!saved?.refresh) return signOut();
-    try {
-      const { access } = await refreshAccess(saved.refresh);
-      signIn({ ...saved, access });
-    } catch (err) {
-      if (err.message === "SESSION_EXPIRED") signOut();
-      else setTokens(null); // server band hai, saved login mat mitao
-    }
+    if (!saved?.refresh) { signOut(); return; }
+
+    _renewPromise = (async () => {
+      try {
+        const { access } = await refreshAccess(saved.refresh);
+        signIn({ ...saved, access });
+      } catch (err) {
+        if (err.message === "SESSION_EXPIRED") signOut();
+        // else server is down — keep saved tokens, don't sign out
+      } finally {
+        _renewPromise = null;
+      }
+    })();
+
+    return _renewPromise;
   }
 
   useEffect(() => {
@@ -251,6 +266,13 @@ export default function App() {
           </button>
 
           <button
+            className={"nav-item" + (view === "leaderboard" ? " active" : "")}
+            onClick={() => setView("leaderboard")}
+          >
+            🏆 Leaderboard
+          </button>
+
+          <button
             className={"nav-item" + (view === "gcal" ? " active" : "")}
             onClick={() => setView("gcal")}
           >
@@ -337,6 +359,9 @@ export default function App() {
         )}
         {view === "opportunities" && (
           <Opportunities key={tokens.access} token={tokens.access} onExpired={renew} />
+        )}
+        {view === "leaderboard" && (
+          <Leaderboard key={tokens.access} token={tokens.access} onExpired={renew} />
         )}
         {view === "gcal" && (
           <CalendarSync key={tokens.access} token={tokens.access} onExpired={renew} />

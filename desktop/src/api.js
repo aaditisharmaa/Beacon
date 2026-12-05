@@ -6,8 +6,28 @@ export async function login(email, password) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username: email, password }),
   });
-  if (!res.ok) throw new Error("Wrong email or password");
+  if (!res.ok) {
+    let msg = "Wrong email or password";
+    try { const d = await res.json(); if (d.detail) msg = d.detail; } catch {}
+    throw new Error(msg);
+  }
   return res.json(); // { access, refresh }
+}
+
+export async function register(email, password, fullName, username) {
+  const res = await fetch(`${BASE_URL}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email,
+      password,
+      full_name: fullName,
+      username,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Registration failed");
+  return data; // { message }
 }
 
 async function authFetch(path, token, options = {}) {
@@ -328,7 +348,7 @@ export const getOpportunitySources = (token) =>
 
 export const refreshMyMatches = (token) =>
   authFetch('/api/opportunities/refresh-matches', token, { method: 'POST' });
-
+ 
 // ========== FOCUS SESSION API (Phase 3) ==========
 
 export const startFocusSession = (token, plannedDuration, taskId = null) =>
@@ -345,3 +365,24 @@ export const abandonFocusSession = (token, sessionId) =>
 
 export const getFocusSessionHistory = (token, limit = 20) =>
   authFetch(`/api/tasks/focus-session/history?limit=${limit}`, token);
+
+// ========== SYLLABUS STUDY PLAN ==========
+
+export const generateStudyPlan = (token, taskId, syllabus = null) =>
+  authFetch(`/api/tasks/${taskId}/study-plan`, token, {
+    method: 'POST',
+    body: JSON.stringify(syllabus ? { syllabus } : {}),
+  });
+
+export const updateSyllabus = (token, taskId, syllabus) =>
+  authFetch(`/api/tasks/${taskId}/syllabus`, token, {
+    method: 'PATCH',
+    body: JSON.stringify({ syllabus }),
+  });
+
+// ========== ACCOUNT & LEADERBOARD ==========
+
+export const getAccount = (token) => authFetch('/api/auth/account', token);
+
+export const getLeaderboard = (token, type = 'global') =>
+  authFetch(`/api/auth/leaderboard?type=${type}`, token);

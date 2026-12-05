@@ -18,6 +18,9 @@ from .views import (
     SuggestDeadlineView,
     WeeklyReviewView,
     VoiceIntentView,
+    # syllabus / study plan (new)
+    StudyPlanView,
+    UpdateSyllabusView,
     # todo list
     TodoListView,
     TodoCreateView,
@@ -104,4 +107,7 @@ urlpatterns = [
     path("focus-session/history",                           FocusSessionHistoryView.as_view()),
     path("focus-session/<uuid:session_id>/complete",        CompleteFocusSessionView.as_view()),
     path("focus-session/<uuid:session_id>/abandon",         AbandonFocusSessionView.as_view()),
+    # ── syllabus & study plan ────────────────────────────────────────────
+    path("<uuid:pk>/study-plan",   StudyPlanView.as_view()),    # POST — generate AI plan from syllabus
+    path("<uuid:pk>/syllabus",     UpdateSyllabusView.as_view()), # PATCH — save syllabus text
 ]

@@ -9,7 +9,7 @@ import ResistanceModal from "./ResistanceModal";
 import MicroActionsPanel from "./MicroActionsPanel";
 import XPBar from "./XPBar";
 import TaskInitiationPrompt from "./TaskInitiationPrompt";
-import { completeTask, getCompleted, getFirstStep, getNudge, getRecovery, getTasks, snoozeTask, shareTask, syncGitHub, trackPostponement, trackTaskStarted, applyIntervention } from "./api";
+import { completeTask, getCompleted, getFirstStep, getNudge, getRecovery, getTasks, snoozeTask, shareTask, syncGitHub, trackPostponement, trackTaskStarted, applyIntervention, getSavedOpportunities } from "./api";
 import { computeAvatarState, dueText, taskTone } from "./avatarState";
 
 function greeting() {
@@ -354,9 +354,9 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
   const [draggedId, setDraggedId] = useState(null);
   const [filterTag, setFilterTag] = useState("");
   const [overwhelmMode, setOverwhelmMode] = useState(false);
-  // Procrastination prevention state
   const [resistanceTask, setResistanceTask] = useState(null);
   const [initiationTask, setInitiationTask] = useState(null);
+  const [oppDeadlines, setOppDeadlines] = useState([]); // saved opportunity deadlines
 
   const captureRef = useRef(null);
 
@@ -445,6 +445,20 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
 
   useEffect(() => {
     run(() => Promise.resolve());
+    // Fetch saved opportunities for deadline panel (no tasks created)
+    getSavedOpportunities(token)
+      .then((saved) => {
+        const deadlines = saved
+          .map((s) => s.opportunity)
+          .filter((o) => o.registration_deadline || o.deadline)
+          .map((o) => ({
+            id: o.id,
+            title: o.title,
+            deadline: o.registration_deadline || o.deadline,
+          }));
+        setOppDeadlines(deadlines);
+      })
+      .catch(() => {}); // silent — panel still works without opp deadlines
   }, []);
 
   useEffect(() => {
@@ -679,7 +693,7 @@ export default function TaskList({ token, onExpired, onStats, incoming }) {
       </div>
 
       <aside className="right">
-        <Calendar tasks={tasks} />
+        <Calendar tasks={tasks} oppDeadlines={oppDeadlines} />
       </aside>
     </>
   );

@@ -11,7 +11,7 @@ class TaskSerializer(serializers.ModelSerializer):
             "status", "priority_score", "priority_reason",
             "created_at", "completed_at",
             # tags / recurring / notes
-            "tags", "repeat", "notes", "deadline_suggested",
+            "tags", "repeat", "notes", "syllabus", "deadline_suggested",
             # github
             "github_repo", "last_commit", "last_commit_sha", "last_commit_at",
             # student-centric fields
