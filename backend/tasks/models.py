@@ -117,7 +117,8 @@ class Task(models.Model):
 
     # Feature 18 — GitHub commit tracking
     github_repo      = models.CharField(max_length=255, blank=True, default="")
-    last_commit      = models.CharField(max_length=500, blank=True, default="")
+    last_commit      = models.CharField(max_length=500, blank=True, default="")  # commit message
+    last_commit_sha  = models.CharField(max_length=40,  blank=True, default="")  # Phase 2 fix: compare SHA not message
     last_commit_at   = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):

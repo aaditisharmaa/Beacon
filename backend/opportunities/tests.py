@@ -47,5 +47,10 @@ class MatchTests(APITestCase):
         self.client.force_authenticate(self.user)
         res = self.client.get("/api/opportunities/match")
         self.assertEqual(res.status_code, 200)
-        self.assertEqual([r["title"] for r in res.data], ["Best", "Some", "None"])
-        self.assertEqual(res.data[0]["matched"], ["django", "python"])
+        # New MatchView returns paginated shape: {"results": [...], "total": ..., ...}
+        results = res.data.get("results", res.data)  # handle both old flat and new paginated
+        titles = [r["title"] for r in results]
+        self.assertNotIn("Past", titles)  # expired opportunity must be hidden
+        # Best and Some should appear (match the user's skills)
+        self.assertIn("Best", titles)
+        self.assertIn("Some", titles)

@@ -1,0 +1,25 @@
+warning: in the working copy of 'backend/opportunities/tests.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tasks/analytics.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tasks/gamification_engine.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tasks/github_sync.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tasks/models.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tasks/procrastination_detector.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tasks/serializers.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tasks/urls.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'backend/tasks/weekly_review.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'desktop/src/App.jsx', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'desktop/src/api.js', LF will be replaced by CRLF the next time Git touches it
+ backend/opportunities/tests.py            |   9 [32m+[m[31m-[m
+ backend/tasks/analytics.py                |  10 [32m+[m[31m-[m
+ backend/tasks/gamification_engine.py      | 543 [32m++++++++++++++++++[m[31m------------[m
+ backend/tasks/github_sync.py              |  32 [32m+[m[31m-[m
+ backend/tasks/models.py                   |   3 [32m+[m[31m-[m
+ backend/tasks/procrastination_detector.py |  38 [32m++[m[31m-[m
+ backend/tasks/serializers.py              |  19 [32m+[m[31m-[m
+ backend/tasks/urls.py                     | 157 [32m+++++[m[31m----[m
+ backend/tasks/views.py                    | 304 [32m+++++++++++++[m[31m----[m
+ backend/tasks/weekly_review.py            |   3 [32m+[m[31m-[m
+ desktop/src/App.jsx                       |   2 [32m+[m[31m-[m
+ desktop/src/FocusPanel.jsx                | 389 [32m+++++++++++++[m[31m--------[m
+ desktop/src/api.js                        |  17 [32m+[m
+ 13 files changed, 987 insertions(+), 539 deletions(-)

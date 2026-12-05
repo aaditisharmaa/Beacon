@@ -53,22 +53,34 @@ class ProcrastinationDetector:
     @staticmethod
     def track_task_started(task):
         """
-        Called when user actually starts working on a task
-        Records actual start time and calculates initiation delay
+        Record the moment the user starts working on a task.
+
+        Phase 2 fix: the original code saved actual_start_time BEFORE calling
+        handle_task_started.  The engine's guard checked task.actual_start_time
+        which was already set, so it returned early and XP was never awarded.
+
+        Fix: award XP first (while actual_start_time is still None on the
+        in-memory object), then persist the timestamp.
         """
         now = timezone.now()
-        task.actual_start_time = now
-        
-        # Calculate delay if preferred_start_time was set
+
+        # Compute delay while actual_start_time is still None in memory
+        initiation_delay_val = None
         if task.preferred_start_time:
-            delay_seconds = (now - task.preferred_start_time).total_seconds()
-            task.initiation_delay = int(delay_seconds / 60)  # convert to minutes
-        
-        task.save(update_fields=['actual_start_time', 'initiation_delay'])
-        
-        # Award XP for starting the task
-        GamificationEngine = _get_gamification_engine()
-        GamificationEngine.handle_task_started(task)
+            initiation_delay_val = int(
+                (now - task.preferred_start_time).total_seconds() / 60
+            )
+
+        # Only award XP on the very first start (actual_start_time is None)
+        if task.actual_start_time is None:
+            GamificationEngine = _get_gamification_engine()
+            GamificationEngine.handle_task_started(task, now=now)
+
+        # Now persist — after XP has been awarded
+        task.actual_start_time = now
+        if initiation_delay_val is not None:
+            task.initiation_delay = initiation_delay_val
+        task.save(update_fields=["actual_start_time", "initiation_delay"])
     
     @staticmethod
     def track_session_abandoned(focus_session):

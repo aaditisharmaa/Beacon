@@ -8,7 +8,7 @@ from .models import Task
 
 
 class AnalyticsView(APIView):
-    """Pichhle 7 din ka summary: done, on-time, late, overdue, snoozes."""
+    """Last 7 days summary: done, on-time, late, overdue, snoozes, completed_today."""
 
     def get(self, request):
         now = timezone.now()
@@ -24,6 +24,11 @@ class AnalyticsView(APIView):
         )
 
         today = timezone.localdate()
+        # Phase 1 fix: completed_today was missing; DailyDigest.jsx destructures it
+        completed_today = sum(
+            1 for t in done if timezone.localtime(t.completed_at).date() == today
+        )
+
         daily = []
         for i in range(6, -1, -1):
             day = today - timedelta(days=i)
@@ -35,6 +40,7 @@ class AnalyticsView(APIView):
         return Response(
             {
                 "completed": len(done),
+                "completed_today": completed_today,   # new — DailyDigest.jsx uses this
                 "on_time": on_time,
                 "late": len(done) - on_time,
                 "pending": pending.count(),

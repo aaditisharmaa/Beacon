@@ -2,10 +2,11 @@ import logging
 
 from django.core.cache import cache
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, status
+from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -16,7 +17,7 @@ from .github_sync import sync_github_for_task
 from .llm import extract_task, generate_roadmap
 from .intervention_engine import InterventionEngine
 from .micro_action_generator import MicroActionGenerator
-from .models import Roadmap, Task, WeeklyReview, TodoItem, MicroAction, UserProfile
+from .models import FocusSession, Roadmap, Task, WeeklyReview, TodoItem, MicroAction, UserProfile
 from .nudge import TONES, generate_nudge, time_bucket
 from .planning import choose_plan_type
 from .priority import calculate_priority
@@ -64,13 +65,14 @@ class TaskListCreateView(generics.ListCreateAPIView):
 class PrioritizedTasksView(APIView):
     def get(self, request):
         tasks = list(Task.objects.filter(user=request.user, status="pending"))
+        # Phase 6 fix: was N individual save() calls; use bulk_update instead
         for task in tasks:
             score, reason = calculate_priority(
                 task.deadline, task.complexity, task.snooze_count
             )
             task.priority_score = score
             task.priority_reason = reason
-            task.save(update_fields=["priority_score", "priority_reason"])
+        Task.objects.bulk_update(tasks, ["priority_score", "priority_reason"])
         tasks.sort(key=lambda t: t.priority_score, reverse=True)
         return Response(TaskSerializer(tasks, many=True).data)
 
@@ -208,44 +210,8 @@ class RoadmapView(APIView):
         )
 
 
-class NudgeView(APIView):
-    """Avatar ke liye ek chhoti Hinglish line (AI), cache ke saath."""
-
-    def post(self, request, pk):
-        task = get_object_or_404(Task, pk=pk, user=request.user)
-
-        tone = request.data.get("tone")
-        if tone not in TONES:
-            return Response(
-                {"error": "tone must be friendly, nudging or strict"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if task.status != "pending":
-            return Response(
-                {"error": "Only pending tasks get nudges"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        hours_left = (task.deadline - timezone.now()).total_seconds() / 3600
-        key = (
-            f"nudge:{task.id}:{tone}:{task.snooze_count}:{time_bucket(hours_left)}"
-        )
-
-        message = cache.get(key)
-        if message is None:
-            try:
-                message = generate_nudge(
-                    task.title, tone, hours_left, task.snooze_count
-                )
-            except Exception:
-                logger.exception("Nudge generation failed")
-                return Response(
-                    {"error": "Could not generate a nudge"},
-                    status=status.HTTP_502_BAD_GATEWAY,
-                )
-            cache.set(key, message, 6 * 3600)
-
-        return Response({"message": message})
+# Phase 2 fix: NudgeView is canonical in nudge.py; this duplicate is removed.
+# urls.py imports from nudge.py, so this dead class can be safely deleted.
 
 
 # ========== NEW ENDPOINTS ==========
@@ -665,27 +631,46 @@ class RegenerateMicroActionsView(APIView):
 # ========== GAMIFICATION / XP / LEVELING ENDPOINTS ==========
 
 class GetUserProfileView(APIView):
-    """Get user's gamification profile with XP, level, stats"""
+    """Get user's gamification profile with XP, level, stats and achievements."""
     def get(self, request):
+        from .models import UserAchievement
         profile = GamificationEngine.get_or_create_profile(request.user)
         level_progress = GamificationEngine.get_level_progress(profile)
-        
+
+        earned = UserAchievement.objects.filter(
+            user=request.user
+        ).select_related("achievement").order_by("-earned_at")
+
+        achievements_data = [
+            {
+                "id":          ua.achievement.id,
+                "name":        ua.achievement.name,
+                "description": ua.achievement.description,
+                "icon":        ua.achievement.icon,
+                "xp_reward":   ua.achievement.xp_reward,
+                "earned_at":   ua.earned_at.isoformat(),
+            }
+            for ua in earned
+        ]
+
         return Response({
             "user": {
                 "username": request.user.username,
-                "email": request.user.email,
+                "email":    request.user.email,
             },
-            "total_xp": profile.total_xp,
-            "level": profile.level,
-            "level_name": level_progress["level_name"],
-            "level_progress": level_progress,
-            "current_streak": profile.current_streak,
-            "longest_streak": profile.longest_streak,
-            "tasks_completed": profile.tasks_completed,
-            "total_focus_time": profile.total_focus_time,
+            "total_xp":             profile.total_xp,
+            "level":                profile.level,
+            "level_name":           level_progress["level_name"],
+            "level_progress":       level_progress,
+            "current_streak":       profile.current_streak,
+            "longest_streak":       profile.longest_streak,
+            "tasks_completed":      profile.tasks_completed,
+            "total_focus_time":     profile.total_focus_time,
             "tasks_started_on_time": profile.tasks_started_on_time,
-            "consistency_score": profile.consistency_score,
-            "last_activity_date": profile.last_activity_date.isoformat() if profile.last_activity_date else None,
+            "consistency_score":    profile.consistency_score,
+            "last_activity_date":   profile.last_activity_date.isoformat() if profile.last_activity_date else None,
+            "achievements":         achievements_data,
+            "achievements_count":   len(achievements_data),
         })
 
 
@@ -702,25 +687,37 @@ class GetXPHistoryView(APIView):
 
 
 class AwardManualXPView(APIView):
-    """Award XP manually (for testing or special events)"""
+    """Award XP manually — admin-only endpoint for testing and special events.
+    Phase 1 fix: was accessible to any authenticated user (security vulnerability).
+    """
+    permission_classes = [IsAdminUser]
+
     def post(self, request):
-        amount = int(request.data.get("amount", 0))
-        reason = request.data.get("reason", "manual_award")
-        
+        # Phase 1 fix: validate type safely; int() on a non-numeric raises ValueError
+        try:
+            amount = int(request.data.get("amount", 0))
+        except (TypeError, ValueError):
+            return Response(
+                {"error": "amount must be a valid integer"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        reason = str(request.data.get("reason", "manual_award"))[:100]
+
         if amount <= 0:
             return Response(
-                {"error": "amount must be positive"},
-                status=status.HTTP_400_BAD_REQUEST
+                {"error": "amount must be a positive integer"},
+                status=status.HTTP_400_BAD_REQUEST,
             )
-        
+
         xp_awarded, level_up, new_level = GamificationEngine.award_xp(
             request.user,
             reason,
-            amount=amount
+            amount=amount,
         )
-        
+
         profile = GamificationEngine.get_or_create_profile(request.user)
-        
+
         return Response({
             "xp_awarded": xp_awarded,
             "total_xp": profile.total_xp,
@@ -738,3 +735,182 @@ class GetLevelInfoView(APIView):
             "level_thresholds": GamificationEngine.LEVEL_THRESHOLDS,
             "level_names": GamificationEngine.LEVEL_NAMES,
         })
+
+
+# ========== COMPLETED TASKS (Phase 2 fix — endpoint was missing) ==========
+
+class CompletedTasksView(APIView):
+    """
+    GET /api/tasks/completed
+    Returns all done tasks for the current user, newest first.
+    Previously this route did not exist; TaskList.jsx called it via
+    getCompleted() and silently swallowed the 404, leaving sidebar stats at 0.
+    """
+    def get(self, request):
+        tasks = Task.objects.filter(
+            user=request.user, status="done"
+        ).order_by("-completed_at")
+        return Response(TaskSerializer(tasks, many=True).data)
+
+
+# ========== FOCUS SESSION API (Phase 3 — entire feature was unwired) ==========
+
+class StartFocusSessionView(APIView):
+    """
+    POST /api/tasks/focus-session/start
+    Body: { planned_duration: int (minutes), task_id: uuid | null }
+
+    Creates a new FocusSession for the authenticated user.
+    Duration is clamped server-side (1–720 min) so the client cannot fake it.
+    Task ownership is validated before association.
+    Returns the session id so the client can call /complete or /abandon later.
+    """
+    def post(self, request):
+        try:
+            planned = int(request.data.get("planned_duration", 25))
+        except (TypeError, ValueError):
+            return Response(
+                {"error": "planned_duration must be an integer number of minutes"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        planned = max(1, min(planned, 720))
+
+        task_id = request.data.get("task_id")
+        task = None
+        if task_id:
+            task = Task.objects.filter(pk=task_id, user=request.user, status="pending").first()
+            if not task:
+                return Response(
+                    {"error": "Task not found or not owned by you"},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+        # Only allow one active session per user at a time
+        active = FocusSession.objects.filter(
+            user=request.user, completed=False, abandoned=False, ended_at__isnull=True
+        ).first()
+        if active:
+            return Response(
+                {"error": "You already have an active focus session", "session_id": str(active.id)},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        session = FocusSession.objects.create(
+            user=request.user,
+            task=task,
+            planned_duration=planned,
+        )
+        return Response(
+            {
+                "session_id":       str(session.id),
+                "planned_duration": session.planned_duration,
+                "started_at":       session.started_at.isoformat(),
+                "task_id":          str(task.id) if task else None,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CompleteFocusSessionView(APIView):
+    """
+    POST /api/tasks/focus-session/<session_id>/complete
+
+    Marks a session as completed.
+    Actual duration is computed server-side from started_at → now,
+    so the client cannot submit a fake duration.
+    Awards XP and updates total_focus_time.
+    Idempotent: completing an already-completed session returns 200 without double-awarding XP.
+    """
+    def post(self, request, session_id):
+        session = get_object_or_404(FocusSession, pk=session_id, user=request.user)
+
+        if session.abandoned:
+            return Response(
+                {"error": "Session was already abandoned"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if session.completed:
+            # Idempotent — already done, no double-award
+            return Response({
+                "session_id":      str(session.id),
+                "actual_duration": session.actual_duration,
+                "already_completed": True,
+            })
+
+        now = timezone.now()
+        actual = int((now - session.started_at).total_seconds() / 60)
+
+        # Guard: session must have run for at least 1 minute to count
+        if actual < 1:
+            return Response(
+                {"error": "Session too short to record (< 1 minute)"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        session.completed      = True
+        session.ended_at       = now
+        session.actual_duration = actual
+        session.save(update_fields=["completed", "ended_at", "actual_duration"])
+
+        GamificationEngine.handle_focus_session_completed(session)
+
+        return Response({
+            "session_id":      str(session.id),
+            "actual_duration": actual,
+            "planned_duration": session.planned_duration,
+            "xp_reason": "focus_session_25min" if actual >= 25 else "focus_session_completed",
+        })
+
+
+class AbandonFocusSessionView(APIView):
+    """
+    POST /api/tasks/focus-session/<session_id>/abandon
+
+    Marks the session as abandoned.  No XP is awarded.
+    Records actual elapsed time for procrastination analytics.
+    """
+    def post(self, request, session_id):
+        session = get_object_or_404(FocusSession, pk=session_id, user=request.user)
+
+        if session.completed:
+            return Response(
+                {"error": "Session already completed"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if session.abandoned:
+            return Response({"session_id": str(session.id), "already_abandoned": True})
+
+        now = timezone.now()
+        actual = int((now - session.started_at).total_seconds() / 60)
+
+        session.abandoned      = True
+        session.ended_at       = now
+        session.actual_duration = actual
+        session.save(update_fields=["abandoned", "ended_at", "actual_duration"])
+
+        return Response({
+            "session_id":      str(session.id),
+            "actual_duration": actual,
+        })
+
+
+class FocusSessionHistoryView(APIView):
+    """GET /api/tasks/focus-session/history — recent sessions for the user."""
+    def get(self, request):
+        limit = min(int(request.query_params.get("limit", 20)), 100)
+        sessions = FocusSession.objects.filter(user=request.user).order_by("-started_at")[:limit]
+        data = [
+            {
+                "id":               str(s.id),
+                "task_id":          str(s.task_id) if s.task_id else None,
+                "task_title":       s.task.title if s.task else None,
+                "planned_duration": s.planned_duration,
+                "actual_duration":  s.actual_duration,
+                "completed":        s.completed,
+                "abandoned":        s.abandoned,
+                "started_at":       s.started_at.isoformat(),
+                "ended_at":         s.ended_at.isoformat() if s.ended_at else None,
+            }
+            for s in sessions
+        ]
+        return Response({"sessions": data, "count": len(data)})

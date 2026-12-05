@@ -5,6 +5,7 @@ import json
 import os
 from datetime import datetime, timedelta
 
+from django.db.models import F
 from django.utils import timezone
 from groq import Groq
 
@@ -35,7 +36,7 @@ def generate_weekly_review(user):
 
     total = tasks.count()
     done = tasks.filter(status="done").count()
-    late = tasks.filter(status="done", completed_at__gt=timezone.F("deadline")).count()
+    late = tasks.filter(status="done", completed_at__gt=F("deadline")).count()
     snoozed = sum(t.snooze_count for t in tasks)
 
     text = (

@@ -328,3 +328,20 @@ export const getOpportunitySources = (token) =>
 
 export const refreshMyMatches = (token) =>
   authFetch('/api/opportunities/refresh-matches', token, { method: 'POST' });
+
+// ========== FOCUS SESSION API (Phase 3) ==========
+
+export const startFocusSession = (token, plannedDuration, taskId = null) =>
+  authFetch('/api/tasks/focus-session/start', token, {
+    method: 'POST',
+    body: JSON.stringify({ planned_duration: plannedDuration, task_id: taskId }),
+  });
+
+export const completeFocusSession = (token, sessionId) =>
+  authFetch(`/api/tasks/focus-session/${sessionId}/complete`, token, { method: 'POST' });
+
+export const abandonFocusSession = (token, sessionId) =>
+  authFetch(`/api/tasks/focus-session/${sessionId}/abandon`, token, { method: 'POST' });
+
+export const getFocusSessionHistory = (token, limit = 20) =>
+  authFetch(`/api/tasks/focus-session/history?limit=${limit}`, token);

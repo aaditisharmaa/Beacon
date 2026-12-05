@@ -348,7 +348,7 @@ export default function App() {
             onExpired={renew}
             onTasksChanged={() => setTaskVersion((v) => v + 1)}
           />
-        )}        {view === "focus" && <FocusPanel />}
+        )}        {view === "focus" && <FocusPanel token={tokens.access} onExpired={renew} />}
         {view === "review" && (
           <WeeklyReviewPage key={tokens.access} token={tokens.access} onExpired={renew} />
         )}
