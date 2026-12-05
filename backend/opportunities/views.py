@@ -53,10 +53,21 @@ class MatchView(APIView):
         per_page = int(request.query_params.get("per_page", 20))
         per_page = min(per_page, 50)
 
-        # Base queryset — only active, non-expired opportunities
+        # Base queryset — only active, non-expired opportunities.
+        # Two complementary filters:
+        #   1. registration_status != "expired"  (new pipeline-created rows)
+        #   2. deadline > now OR deadline is null  (legacy/test rows that only set deadline)
+        now = timezone.now()
         qs = Opportunity.objects.filter(
             is_active=True,
-        ).exclude(registration_status="expired")
+        ).exclude(
+            registration_status="expired",
+        ).exclude(
+            # Exclude opportunities whose only date (deadline) is in the past
+            # and that have no registration_deadline set (old-style records)
+            deadline__lt=now,
+            registration_deadline__isnull=True,
+        )
 
         # Filters
         if category and category != "all":
