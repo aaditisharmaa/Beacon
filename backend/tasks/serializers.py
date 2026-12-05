@@ -19,14 +19,15 @@ class TaskSerializer(serializers.ModelSerializer):
             # procrastination prevention fields  (Phase 2 fix — were missing)
             "category", "preferred_start_time", "estimated_duration", "difficulty",
             "postponement_count", "missed_start_count", "resistance_reason",
-            "actual_start_time", "initiation_delay",
+            "intervention_history", "actual_start_time", "initiation_delay",
         ]
         read_only_fields = [
             "id", "internal_deadline", "snooze_count", "status", "priority_score",
             "priority_reason", "created_at", "completed_at",
             "deadline_suggested", "last_commit", "last_commit_sha", "last_commit_at",
             # these are written server-side only
-            "postponement_count", "missed_start_count", "actual_start_time", "initiation_delay",
+            "postponement_count", "missed_start_count", "actual_start_time",
+            "initiation_delay", "intervention_history",
         ]
 
     def validate_complexity(self, value):
